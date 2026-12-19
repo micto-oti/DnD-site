@@ -34,7 +34,7 @@
 **Инфраструктура:**
 - pnpm (монорепа)
 - Docker / Docker Compose
-- Nginx (проксирование, позже)
+- Nginx и Certbot для xordice.org
 
 ## 📁 Структура проекта
 
@@ -78,6 +78,8 @@ gm-table/
 ```
 
 ## 🐳 Прототип в Docker
+
+Рабочий сервер использует `./deploy.sh --https`. Для перехода со старого Certbot см. [инструкцию](docs/DOCKER.md). Дома оставь обычный запуск.
 
 Для развёртывания на Arch Linux, Debian или Ubuntu запусти из корня проекта:
 

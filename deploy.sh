@@ -4,6 +4,12 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 
 die() { echo "Ошибка: $*" >&2; exit 1; }
+https=0
+if (( $# )); then
+    [[ $# == 1 && $1 == --https ]] || die "Использование: ./deploy.sh [--https]"
+    https=1
+fi
+
 as_root() {
     if (( EUID == 0 )); then "$@"
     else
@@ -76,7 +82,9 @@ fi
 "${engine[@]}" compose up --help | grep -F -- '--wait-timeout' >/dev/null || die "Обнови Docker Compose до версии с --wait-timeout."
 
 db() { "${engine[@]}" compose -p dnd-site -f docker-compose.yml "$@"; }
-app() { "${engine[@]}" compose -f compose.app.yml "$@"; }
+app_files=(-f compose.app.yml)
+if (( https )); then app_files+=(-f compose.https.yml); fi
+app() { "${engine[@]}" compose "${app_files[@]}" "$@"; }
 secret() { od -An -N "$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
 echo "[2/5] Подготовка окружения"
@@ -105,6 +113,18 @@ ENV
 fi
 db config --quiet
 app config --quiet
+if (( https )); then
+    mkdir -p -m 700 ../xordice-tls/config
+    if [[ -f ../xordice-tls/compose.yaml ]]; then
+        old_certbot=$("${engine[@]}" compose -f ../xordice-tls/compose.yaml ps -q certbot)
+        [[ -z $old_certbot ]] || die "Сначала останови старый Certbot по инструкции в docs/DOCKER.md."
+    fi
+else
+    client_id=$(app ps -aq client)
+    if [[ -n $client_id && $("${engine[@]}" inspect -f '{{.Config.Image}}' "$client_id") == gm-table-nginx:local ]]; then
+        die "Здесь уже настроен Nginx. Для обновления используй ./deploy.sh --https."
+    fi
+fi
 # Compose parses quotes and interpolation. Never execute .env as shell code.
 setting() { app config --environment | sed -n "s/^$1=//p"; }
 uploads=$(setting DOCKER_UPLOAD_DIR)
@@ -113,11 +133,34 @@ mkdir -p -- "${uploads:-./server/uploads}"
 
 echo "[3/5] Сборка клиента и сервера"
 app build
+if (( https )); then app pull certbot; fi
 echo "[4/5] Запуск PostgreSQL и применение миграций"
 db up -d --no-recreate --wait --wait-timeout 120 postgres
 app run --rm --no-deps -T server pnpm exec prisma migrate deploy </dev/null
 echo "[5/5] Запуск приложения"
 app up -d --no-build --wait --wait-timeout 120
+if (( https )); then
+    # Check the served chain and domain through the internal Compose network.
+    app exec -T server node -e '
+    const https = require("node:https");
+    const deadline = Date.now() + 150000;
+    function check() {
+        const req = https.get({host: "client", servername: "xordice.org",
+            headers: {Host: "xordice.org"}, agent: false, timeout: 5000}, res => {
+            res.resume();
+            if (res.statusCode !== 200) throw new Error("HTTP " + res.statusCode);
+        });
+        req.on("timeout", () => req.destroy(new Error("Timeout")));
+        req.on("error", err => {
+            if (Date.now() >= deadline) throw err;
+            setTimeout(check, 3000);
+        });
+    }
+    check();' || die "HTTPS не готов. Проверь DNS, доступность TCP/80 и логи client и certbot."
+    app ps
+    echo "GM Table запущен на https://xordice.org"
+    exit 0
+fi
 app exec -T client node -e '
 (async () => {
     for (let i = 0; i < 30; i++) {

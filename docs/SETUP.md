@@ -15,12 +15,13 @@
 | **Git** | любая | Клонирование |
 
 ### Проверка
-
 ```bash
 node -v          # v22.x.x
 pnpm -v          # 9.x.x
 docker -v        # 24.x.x
 docker compose version  # v2.x.x
+```
+
 Если чего-то нет
 Node.js — через nvm или Volta.
 
@@ -29,7 +30,7 @@ pnpm — corepack enable (встроен в Node 16+), или npm i -g pnpm.
 Docker — docs.docker.com/engine/install.
 
 📁 Структура после установки
-text
+```text
 gm-table/
 ├── client/          # React-приложение
 ├── server/          # Fastify-сервер
@@ -41,45 +42,51 @@ gm-table/
 ├── .env.example     # Шаблон
 ├── docker-compose.yml
 └── package.json
-🚀 Установка
+```
+
+## 🚀 Установка
 Шаг 1: Клонирование
-bash
-git clone <repo-url> gm-table
+```bash
+git clone https://github.com/micto-oti/DnD-site.git gm-table
 cd gm-table
+```
+
 Шаг 2: Установка зависимостей
-bash
+```bash
 pnpm install
+```
+
 Установит зависимости для всех воркспейсов (root, client, server, shared). Может занять 2–3 минуты.
 
 Шаг 3: Настройка окружения
 Скопируй шаблон:
-
-bash
+```bash
 cp .env.example .env
-Открой .env и проверь/настрой:
+```
 
-bash
+Открой .env и проверь/настрой:
+```bash
 # === Общие ===
 NODE_ENV=development
 LOG_LEVEL=debug
 
 # === Server ===
-SERVER_PORT=40305
+SERVER_PORT=
 SERVER_HOST=0.0.0.0
-CORS_ORIGINS=http://localhost:40310,http://192.168.1.100:40310
+CORS_ORIGINS=http://localhost:$SERVER_PORT,http://192.168.1.100:$SERVER_PORT
 
 # === Client ===
-CLIENT_PORT=40310
-VITE_API_URL=http://localhost:40305
-VITE_WS_URL=http://localhost:40305
+CLIENT_PORT=
+VITE_API_URL=http://localhost:$CLIENT_PORT
+VITE_WS_URL=http://localhost:$CLIENT_PORT
 
 # === Database ===
 POSTGRES_USER=gm_table
 POSTGRES_PASSWORD=<твой_пароль>
 POSTGRES_DB=gm_table
 POSTGRES_PORT=5432
-POSTGRES_DATA_DIR=/home/<user>/gm-table-data/postgres
-DATABASE_URL=postgresql://gm_table:<твой_пароль>@localhost:5432/gm_table
+POSTGRES_DATA_DIR=~/gm-table-data/postgres
+DATABASE_URL=postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:$POSTGRES_PORT/$POSTGRES_DB
 
 # === JWT ===
 JWT_SECRET=<сгенерируй_ниже>
@@ -88,59 +95,64 @@ JWT_EXPIRES_IN=30d
 # === Uploads ===
 UPLOAD_DIR=./uploads
 UPLOAD_MAX_SIZE_MB=5
+```
+
 Шаг 4: Генерация JWT_SECRET
-bash
+```bash
 openssl rand -base64 64
+```
 Скопируй результат и вставь в .env в JWT_SECRET.
 
 Шаг 5: Папка для данных Postgres
 Создай вне проекта (чтобы данные не попадали в git):
 
-bash
-mkdir -p /home/<user>/gm-table-data/postgres
-sudo chown -R 999:999 /home/<user>/gm-table-data/postgres
+```bash
+mkdir -p ~/gm-table-data/postgres
+sudo chown -R 999:999 ~/gm-table-data/postgres
+```
+
 Почему 999: внутри контейнера Postgres работает под UID 999 (postgres).
 
 Шаг 6: Запуск Postgres
-bash
+```bash
 docker compose up -d postgres
-Проверь:
+```
 
-bash
+Проверь:
+```bash
 docker ps
+```
+
 Должен быть контейнер gm-table-postgres со статусом healthy.
 
 Если unhealthy:
-
-bash
+```bash
 docker compose logs postgres
+```
+
 Шаг 7: Миграции БД
 Сначала собери shared:
-
-bash
+```bash
 pnpm --filter @gm-table/shared build
+```
+
 Потом примени миграции:
-
-bash
+```bash
 pnpm db:migrate
+```
+
 Проверь таблицы:
-
-bash
+```bash
 docker exec -it gm-table-postgres psql -U gm_table -d gm_table -c "\dt"
+```
+
 Должны быть:
-
 users, rooms, room_members
-
 scenes, tokens
-
 asset_folders, assets
-
 statuses_library
-
 room_state, action_requests
-
 messages
-
 _prisma_migrations
 
 Шаг 8: Запуск приложения

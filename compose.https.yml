@@ -1,0 +1,42 @@
+# Overlay for compose.app.yml. Requires Compose >= 2.24.4.
+services:
+    client:
+        image: gm-table-nginx:local
+        build:
+            dockerfile: docker/nginx.Dockerfile
+        ports: !override
+            - "80:80"
+            - "443:443"
+        volumes:
+            - ../xordice-tls/config:/etc/letsencrypt:ro
+            - acme:/var/www/acme:ro
+        healthcheck:
+            test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health >/dev/null"]
+            interval: 5s
+            timeout: 3s
+            retries: 12
+    certbot:
+        image: certbot/certbot:v5.12.1
+        restart: unless-stopped
+        depends_on:
+            client:
+                condition: service_healthy
+        volumes:
+            - ../xordice-tls/config:/etc/letsencrypt
+            - acme:/var/www/acme
+        entrypoint: ["/bin/sh", "-ec"]
+        command:
+            - |
+              trap 'exit 0' TERM INT
+              while :; do
+                  if [ ! -s /etc/letsencrypt/live/xordice.org/fullchain.pem ]; then
+                      certbot certonly --non-interactive --agree-tos --register-unsafely-without-email \
+                          --webroot -w /var/www/acme --cert-name xordice.org -d xordice.org ||
+                          { echo 'Certificate issuance failed. Check DNS and TCP/80.' >&2; sleep 3600 & wait; continue; }
+                  fi
+                  certbot renew --cert-name xordice.org --webroot -w /var/www/acme --non-interactive ||
+                      echo 'Certificate renewal failed' >&2
+                  sleep 43200 & wait
+              done
+volumes:
+    acme:

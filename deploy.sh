@@ -89,7 +89,10 @@ fi
 db() { "${engine[@]}" compose -p dnd-site -f docker-compose.yml "$@"; }
 app_files=(-f compose.app.yml)
 if (( https )); then app_files+=(-f compose.https.yml); fi
-if (( vpn )); then app_files+=(-f compose.vpn.yml); fi
+if (( vpn )); then
+    export VPN_DIR="${VPN_DIR:-./vpn}"
+    app_files+=(-f compose.vpn.yml)
+fi
 app() { "${engine[@]}" compose "${app_files[@]}" "$@"; }
 secret() { od -An -N "$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
@@ -121,10 +124,10 @@ db config --quiet
 app config --quiet
 if (( https )); then
     if (( vpn )); then
-        command -v python3 >/dev/null || die "Для VPN нужен python3"
-        ./vpn.sh init
-        app run --rm --no-deps -T vpn run -test -config /vpn/config.json </dev/null
-    elif [[ -n $("${engine[@]}" ps -q --filter label=com.docker.compose.project=gm-table-app --filter label=com.docker.compose.service=vpn) ]]; then
+        [[ -f "$VPN_DIR/docker/vpn.conf" ]] || die "Укажи VPN_DIR с конфигурацией Nginx."
+        "${engine[@]}" network inspect xordice-tunnel >/dev/null || die "Сначала запусти отдельный проект VPN."
+    elif [[ -n $("${engine[@]}" ps -q --filter label=com.docker.compose.project=gm-table-app --filter label=com.docker.compose.service=vpn) ]] ||
+         [[ -n $("${engine[@]}" ps -q --filter network=xordice-tunnel --filter label=com.docker.compose.service=client) ]]; then
         die "VPN запущен. Для обновления используй --https --vpn"
     fi
     mkdir -p -m 700 ../xordice-tls/config

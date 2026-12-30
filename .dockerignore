@@ -11,3 +11,6 @@ docker/postgres/data
 .aws
 .codex
 .agents
+
+vpn/
+xordice-vpn/

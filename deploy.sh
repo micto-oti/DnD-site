@@ -5,10 +5,15 @@ cd -- "$(dirname -- "$0")"
 
 die() { echo "Ошибка: $*" >&2; exit 1; }
 https=0
-if (( $# )); then
-    [[ $# == 1 && $1 == --https ]] || die "Использование: ./deploy.sh [--https]"
-    https=1
-fi
+vpn=0
+for flag in "$@"; do
+    case "$flag" in
+        --https) https=1 ;;
+        --vpn) vpn=1 ;;
+        *) die "Использование: ./deploy.sh [--https [--vpn]]" ;;
+    esac
+done
+if (( vpn && !https )); then die "Для VPN требуется --https"; fi
 
 as_root() {
     if (( EUID == 0 )); then "$@"
@@ -84,6 +89,10 @@ fi
 db() { "${engine[@]}" compose -p dnd-site -f docker-compose.yml "$@"; }
 app_files=(-f compose.app.yml)
 if (( https )); then app_files+=(-f compose.https.yml); fi
+if (( vpn )); then
+    export VPN_DIR="${VPN_DIR:-./vpn}"
+    app_files+=(-f compose.vpn.yml)
+fi
 app() { "${engine[@]}" compose "${app_files[@]}" "$@"; }
 secret() { od -An -N "$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
@@ -114,6 +123,13 @@ fi
 db config --quiet
 app config --quiet
 if (( https )); then
+    if (( vpn )); then
+        [[ -f "$VPN_DIR/docker/vpn.conf" ]] || die "Укажи VPN_DIR с конфигурацией Nginx."
+        "${engine[@]}" network inspect xordice-tunnel >/dev/null || die "Сначала запусти отдельный проект VPN."
+    elif [[ -n $("${engine[@]}" ps -q --filter label=com.docker.compose.project=gm-table-app --filter label=com.docker.compose.service=vpn) ]] ||
+         [[ -n $("${engine[@]}" ps -q --filter network=xordice-tunnel --filter label=com.docker.compose.service=client) ]]; then
+        die "VPN запущен. Для обновления используй --https --vpn"
+    fi
     mkdir -p -m 700 ../xordice-tls/config
     if [[ -f ../xordice-tls/compose.yaml ]]; then
         old_certbot=$("${engine[@]}" compose -f ../xordice-tls/compose.yaml ps -q certbot)

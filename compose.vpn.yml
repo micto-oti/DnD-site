@@ -1,0 +1,10 @@
+services:
+    client:
+        networks: [default, tunnel]
+        volumes:
+            - ./docker/xordice-https.conf:/etc/nginx/xordice-https.conf:ro
+            - ${VPN_DIR:-./vpn}/docker/vpn.conf:/etc/nginx/routes/vpn.conf:ro
+networks:
+    tunnel:
+        external: true
+        name: xordice-tunnel

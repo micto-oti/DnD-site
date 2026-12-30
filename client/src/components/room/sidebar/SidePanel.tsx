@@ -66,7 +66,7 @@ const styles = {
     },
     tabActive: {
         color: "#e8e8e8",
-        borderBottomColor: "#3a7bd5",
+        borderBottom: "2px solid #3a7bd5",
     },
     content: {
         flex: 1,

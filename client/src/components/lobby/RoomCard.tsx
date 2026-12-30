@@ -1,40 +1,56 @@
-import type { Room } from "@gm-table/shared";
+import { Link } from "react-router-dom";
 
-interface RoomCardProps
-{
-    room: Room;
-    onClick: () => void;
+import type { PopoverAnchor } from "@/components/common/Popover.js";
+import type { LobbyRoom } from "@gm-table/shared";
+
+import { LobbyIcon } from "./LobbyIcon.js";
+
+export function onlineText(count: number): string {
+    return count ? `${count} онлайн` : "Никого онлайн";
 }
 
-function RoomCard({ room, onClick }: RoomCardProps): React.JSX.Element
-{
+export function RoomCover({ url }: { url: string | null }): React.JSX.Element {
+    const src = url ? `${import.meta.env.VITE_API_URL}${url}` : null;
     return (
-        <div onClick={onClick} style={styles.card}>
-            <div style={styles.name}>{room.name}</div>
-            <div style={styles.id}>ID: {room.shortId}</div>
+        <div className="lobby-cover" aria-hidden="true">
+            <LobbyIcon name="image" />
+            {src && <img src={src} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}
         </div>
     );
 }
 
-const styles = {
-    card: {
-        padding: "1rem",
-        background: "#2a2a2e",
-        borderRadius: "8px",
-        cursor: "pointer",
-        border: "1px solid #3a3a3e",
-        transition: "border-color 0.15s",
-    },
-    name: {
-        fontSize: "1.125rem",
-        fontWeight: 500,
-        marginBottom: "0.25rem",
-    },
-    id: {
-        fontSize: "0.875rem",
-        color: "#888",
-        fontFamily: "monospace",
-    },
-};
+interface RoomCardProps {
+    room: LobbyRoom;
+    onMenu: (room: LobbyRoom, anchor: PopoverAnchor) => void;
+    menuOpen: boolean;
+}
 
-export default RoomCard;
+export default function RoomCard({ room, onMenu, menuOpen }: RoomCardProps): React.JSX.Element {
+    const gm = room.role === "gm";
+    return (
+        <article className="lobby-card" onContextMenu={(event) => {
+            event.preventDefault();
+            onMenu(room, { x: event.clientX, y: event.clientY });
+        }}>
+            <Link to={`/room/${room.id}`} className="lobby-card-link">
+                <RoomCover key={room.coverUrl} url={room.coverUrl} />
+                <div className="lobby-card-body">
+                    <h2>{room.name}</h2>
+                    <div className="lobby-card-meta">
+                        <span className={gm ? "lobby-role-gm" : ""}>
+                            <LobbyIcon name={gm ? "gm" : "player"} />{gm ? "ГМ" : "Игрок"}
+                        </span>
+                        <span><i className={room.onlineCount ? "lobby-online" : ""} />{onlineText(room.onlineCount)}</span>
+                    </div>
+                </div>
+            </Link>
+            {room.pinned && <span className="lobby-card-pin" aria-label="Закреплено"><LobbyIcon name="pin" /></span>}
+            <button type="button" className="lobby-card-menu" aria-label={`Меню комнаты ${room.name}`}
+                aria-expanded={menuOpen} onClick={(event) => {
+                    onMenu(room, { element: event.currentTarget, gap: 8 });
+                }}>
+                <LobbyIcon name="more" />
+            </button>
+        </article>
+    );
+}

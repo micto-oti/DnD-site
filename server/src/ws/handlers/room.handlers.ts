@@ -91,7 +91,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
         {
             await prisma.roomMember.update({
                 where: { roomId_userId: { roomId, userId } },
-                data: { isOnline: true },
+                data: { isOnline: true, lastVisitedAt: new Date() },
             });
 
             const { room, members, isMember } = await getRoomById(userId, roomId);

@@ -1,223 +1,252 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { me } from "@/api/auth.js";
-import { clearToken } from "@/api/client.js";
-import { createRoom, getRooms, joinRoom } from "@/api/rooms.js";
+import { ApiError, clearToken, getToken } from "@/api/client.js";
+import { createRoom, getRooms, joinRoom, pinRoom, removeLobbyRoom } from "@/api/rooms.js";
+import Button from "@/components/common/Button.js";
+import Modal from "@/components/common/Modal.js";
+import Popover, { type PopoverAnchor } from "@/components/common/Popover.js";
 import CreateOrJoinModal from "@/components/lobby/CreateOrJoinModal.js";
+import LobbyFilters, { type LobbySort } from "@/components/lobby/LobbyFilters.js";
+import { LobbyIcon } from "@/components/lobby/LobbyIcon.js";
 import RoomCard from "@/components/lobby/RoomCard.js";
+import RoomProperties from "@/components/lobby/RoomProperties.js";
 import ProfileModal from "@/components/profile/ProfileModal.js";
+import { disconnectSocket } from "@/ws/socket.js";
+import type { CreateRoomInput, LobbyRoom, User } from "@gm-table/shared";
 
-import type { Room, User } from "@gm-table/shared";
+import "./LobbyPage.css";
 
-function LobbyPage(): React.JSX.Element
-{
-    const [user, setUser] = useState<User | null>(null);
-    const [rooms, setRooms] = useState<Room[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [modalOpen, setModalOpen] = useState(false);
-    const navigate = useNavigate();
+const filters = [["all", "Все"], ["gm", "Мои"], ["player", "Участвую"]] as const;
+type Filter = (typeof filters)[number][0];
+type RoomMenu = { id: string; anchor: PopoverAnchor };
+const roomNames = new Intl.Collator("ru", { sensitivity: "base", numeric: true });
+
+function errorMessage(error: unknown, fallback: string): string {
+    return error instanceof ApiError ? error.message : fallback;
+}
+
+export default function LobbyPage(): React.JSX.Element {
+    const [user, setUser] = useState<User>();
+    const [rooms, setRooms] = useState<LobbyRoom[]>();
+    const [loadError, setLoadError] = useState<string>();
+    const [retry, setRetry] = useState(0);
+    const [actionError, setActionError] = useState<string>();
+    const [query, setQuery] = useState("");
+    const [filter, setFilter] = useState<Filter>("all");
+    const [sort, setSort] = useState<LobbySort>("visited");
+    const [onlineOnly, setOnlineOnly] = useState(false);
+    const [createOpen, setCreateOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
+    const [roomMenu, setRoomMenu] = useState<RoomMenu>();
+    const [propertiesId, setPropertiesId] = useState<string>();
+    const [confirmId, setConfirmId] = useState<string>();
+    const [busy, setBusy] = useState(false);
+    const request = useRef<AbortController | null>(null);
+    const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
+    const inviteId = params.get("join")?.trim().slice(0, 20) ?? "";
 
-    useEffect(() =>
-    {
-        const loadData = async (): Promise<void> =>
-        {
-            try
-            {
-                const [userData, roomsData] = await Promise.all([me(), getRooms()]);
-
-                setUser(userData);
-                setRooms(roomsData);
-            }
-            catch
-            {
-                clearToken();
-                navigate("/login");
-            }
-            finally
-            {
-                setLoading(false);
-            }
-        };
-
-        void loadData();
-    }, [navigate]);
-
-    const handleLogout = (): void =>
-    {
+    const logout = useCallback((invite = ""): void => {
         clearToken();
         localStorage.removeItem("userId");
-        navigate("/login");
+        disconnectSocket();
+        void navigate("/login", { replace: true, state: { invite } });
+    }, [navigate]);
+
+    const refreshRooms = useCallback(async () => {
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
+        try {
+            const entries = await getRooms(controller.signal);
+            if (controller.signal.aborted) return;
+            setRooms(entries);
+            setLoadError(undefined);
+        } catch (reason) {
+            if (controller.signal.aborted) return;
+            if (reason instanceof ApiError && reason.status === 401) {
+                logout(inviteId);
+                return;
+            }
+            setLoadError(errorMessage(reason, "Не удалось загрузить комнаты"));
+        }
+    }, [inviteId, logout]);
+
+    useEffect(() => {
+        if (!getToken()) {
+            logout(inviteId);
+            return;
+        }
+
+        let active = true;
+        setLoadError(undefined);
+        void me().then((currentUser) => {
+            if (active) setUser(currentUser);
+        }, (reason: unknown) => {
+            if (!active) return;
+            if (reason instanceof ApiError && reason.status === 401) logout(inviteId);
+            else setLoadError(errorMessage(reason, "Не удалось загрузить профиль"));
+        });
+
+        return () => { active = false; };
+    }, [inviteId, logout, retry]);
+
+    useEffect(() => {
+        if (!user) return;
+        const refreshVisible = (): void => {
+            if (document.visibilityState === "visible") void refreshRooms();
+        };
+        void refreshRooms();
+        const interval = window.setInterval(refreshVisible, 15000);
+        document.addEventListener("visibilitychange", refreshVisible);
+        return () => {
+            window.clearInterval(interval);
+            document.removeEventListener("visibilitychange", refreshVisible);
+            request.current?.abort();
+        };
+    }, [user, refreshRooms, retry]);
+
+    const resetFilters = (): void => {
+        setQuery(""); setFilter("all"); setSort("visited"); setOnlineOnly(false);
     };
 
-    const handleCreate = async (name: string): Promise<void> =>
-    {
-        const room = await createRoom({ name });
-
-        navigate(`/room/${room.id}`);
+    const closeCreate = (): void => {
+        setCreateOpen(false);
+        if (inviteId) {
+            setParams((previous) => {
+                const next = new URLSearchParams(previous);
+                next.delete("join");
+                return next;
+            }, { replace: true });
+        }
     };
 
-    const handleJoin = async (shortId: string): Promise<void> =>
-    {
-        const room = await joinRoom(shortId);
+    const search = query.trim().toLocaleLowerCase("ru");
+    const visibleRooms = rooms?.filter((room) =>
+        (filter === "all" || room.role === filter) &&
+        (!onlineOnly || room.hasOnlinePlayers) &&
+        room.name.toLocaleLowerCase("ru").includes(search),
+    ).sort((a, b) => {
+        const byPin = Number(b.pinned) - Number(a.pinned);
+        if (byPin) return byPin;
+        if (sort === "name") return roomNames.compare(a.name, b.name);
+        const byDate = b.createdAt.localeCompare(a.createdAt);
+        if (sort === "created") return byDate;
+        return (b.lastVisitedAt ?? "").localeCompare(a.lastVisitedAt ?? "") || byDate;
+    }) ?? [];
 
-        navigate(`/room/${room.id}`);
-    };
+    const menuRoom = rooms?.find(({ id }) => id === roomMenu?.id);
+    const properties = rooms?.find(({ id }) => id === propertiesId);
+    const confirming = rooms?.find(({ id }) => id === confirmId);
 
-    const handleOpenRoom = (roomId: string): void =>
-    {
-        navigate(`/room/${roomId}`);
-    };
-
-    if (loading)
-    {
-        return <div style={styles.center}>Загрузка...</div>;
+    async function togglePin(room: LobbyRoom): Promise<void> {
+        if (busy) return;
+        setBusy(true);
+        setActionError(undefined);
+        try {
+            const { pinned } = await pinRoom(room.id, !room.pinned);
+            request.current?.abort();
+            setRooms((current) => current?.map((entry) => entry.id === room.id ? { ...entry, pinned } : entry));
+            void refreshRooms();
+        } catch (reason) {
+            setActionError(errorMessage(reason, "Не удалось изменить закрепление"));
+        } finally {
+            setBusy(false);
+        }
     }
 
-    if (!user)
-    {
-        return <div style={styles.center}>Нет пользователя</div>;
+    async function remove(room: LobbyRoom): Promise<void> {
+        if (busy) return;
+        setBusy(true);
+        setActionError(undefined);
+        try {
+            await removeLobbyRoom(room.id, room.role === "gm" ? "delete" : "leave");
+            request.current?.abort();
+            setRooms((current) => current?.filter((entry) => entry.id !== room.id));
+            setConfirmId(undefined);
+            setPropertiesId(undefined);
+            void refreshRooms();
+        } catch (reason) {
+            setActionError(errorMessage(reason, "Не удалось выполнить действие"));
+        } finally {
+            setBusy(false);
+        }
     }
 
     return (
-        <div style={styles.container}>
-            <header style={styles.header}>
-                <div style={styles.userInfo}>
-                    <span style={styles.nickname}>{user.nickname}</span>
-                    <span style={styles.email}>{user.email}</span>
-                </div>
-                <button onClick={() => setProfileOpen(true)} style={styles.profileButton}>
-                    Профиль
+        <div className="lobby">
+            <header className="lobby-header">
+                <Link to="/lobby" className="lobby-logo" aria-label="GM Table"><LobbyIcon name="logo" /></Link>
+                <button type="button" disabled className="lobby-editor" title="Редактор комнаты пока недоступен">
+                    <LobbyIcon name="editor" /> Редактор
                 </button>
-                <button onClick={handleLogout} style={styles.logout}>Выйти</button>
+                {user && <button type="button" className="lobby-profile" onClick={() => setProfileOpen(true)} aria-label="Профиль">
+                    <span>{user.nickname}</span><b aria-hidden="true">{Array.from(user.nickname)[0]?.toLocaleUpperCase()}</b>
+                </button>}
             </header>
-
-            <main style={styles.main}>
-                {rooms.length === 0 ? (
-                    <div style={styles.empty}>
-                        <p>Нет комнат</p>
-                        <p style={styles.emptyHint}>Нажмите «+», чтобы создать или присоединиться</p>
+            <main className="lobby-main">
+                <div className="lobby-tools">
+                    <div className="lobby-heading"><h1>Мои комнаты</h1>{rooms && <output aria-label="Всего комнат">{rooms.length}</output>}</div>
+                    <LobbyFilters query={query} onQuery={setQuery} sort={sort} onSort={setSort}
+                        onlineOnly={onlineOnly} onOnline={setOnlineOnly} onReset={resetFilters} />
+                </div>
+                <nav className="lobby-tabs" aria-label="Комнаты по роли">
+                    {filters.map(([id, title]) => (
+                        <Button key={id} variant="quiet" aria-pressed={filter === id} onClick={() => setFilter(id)}>{title}</Button>
+                    ))}
+                </nav>
+                {loadError && <p className="lobby-feedback" role="alert">{loadError} <Button onClick={() => setRetry((value) => value + 1)}>Повторить</Button></p>}
+                {actionError && !properties && !confirming && <p className="gm-error lobby-feedback" role="alert">{actionError}</p>}
+                {rooms ? (
+                    visibleRooms.length ? <div className="lobby-grid">
+                        {visibleRooms.map((room) => <RoomCard key={room.id} room={room} menuOpen={roomMenu?.id === room.id}
+                            onMenu={(entry, anchor) => { setActionError(undefined); setRoomMenu({ id: entry.id, anchor }); }} />)}
+                    </div> : <div className="lobby-empty">
+                        <p>{rooms.length ? "Нет совпадений" : "Нет комнат"}</p>
+                        {rooms.length > 0 && <Button variant="quiet" onClick={resetFilters}>Сбросить фильтры</Button>}
                     </div>
-                ) : (
-                    <div style={styles.grid}>
-                        {rooms.map((room) => (
-                            <RoomCard
-                                key={room.id}
-                                room={room}
-                                onClick={() => handleOpenRoom(room.id)}
-                            />
-                        ))}
-                    </div>
-                )}
+                ) : !loadError && <p className="lobby-empty" role="status">Загрузка…</p>}
             </main>
 
-            <button
-                onClick={() => setModalOpen(true)}
-                style={styles.fab}
-                aria-label="Создать или присоединиться"
-            >
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-            </button>
+            {user && <button className="lobby-fab" type="button" onClick={() => setCreateOpen(true)} aria-label="Создать или присоединиться">
+                <LobbyIcon name="add" />
+            </button>}
+            {user && (createOpen || inviteId) && <CreateOrJoinModal key={inviteId} onClose={closeCreate} inviteId={inviteId}
+                onCreate={async (input: CreateRoomInput) => { const room = await createRoom(input); await navigate(`/room/${room.id}`); }}
+                onJoin={async (shortId) => { const room = await joinRoom(shortId); await navigate(`/room/${room.id}`); }} />}
+            {user && <ProfileModal user={user} open={profileOpen} onClose={() => setProfileOpen(false)} onUpdate={setUser} onLogout={() => logout()} />}
 
-            <CreateOrJoinModal
-                open={modalOpen}
-                onClose={() => setModalOpen(false)}
-                onCreate={handleCreate}
-                onJoin={handleJoin}
-            />
-
-            <ProfileModal
-                open={profileOpen}
-                user={user}
-                onClose={() => setProfileOpen(false)}
-                onUpdate={(updated) => setUser(updated)}
-            />
+            {roomMenu && menuRoom && <Popover anchor={roomMenu.anchor} label="Действия с комнатой" className="lobby-context"
+                onDismiss={() => setRoomMenu(undefined)}>
+                <button type="button" onClick={() => { setPropertiesId(menuRoom.id); setRoomMenu(undefined); }}>
+                    <LobbyIcon name="info" /> Свойства комнаты
+                </button>
+                <button type="button" disabled={busy} onClick={() => { setRoomMenu(undefined); void togglePin(menuRoom); }}>
+                    <LobbyIcon name="pin" /> {menuRoom.pinned ? "Открепить" : "Закрепить"}
+                </button>
+                <button type="button" className="lobby-danger" onClick={() => { setConfirmId(menuRoom.id); setRoomMenu(undefined); }}>
+                    <LobbyIcon name={menuRoom.role === "gm" ? "trash" : "leave"} />
+                    {menuRoom.role === "gm" ? "Удалить комнату" : "Выйти из комнаты"}
+                </button>
+            </Popover>}
+            {properties && <RoomProperties key={properties.id} room={properties} busy={busy} onClose={() => setPropertiesId(undefined)}
+                onPin={() => void togglePin(properties)} onRemove={() => { setActionError(undefined); setConfirmId(properties.id); }} error={actionError} />}
+            {confirming && <Modal open size="compact" title={confirming.role === "gm" ? "Удаление комнаты" : "Выход из комнаты"}
+                onClose={() => { if (!busy) { setConfirmId(undefined); setActionError(undefined); } }} className="lobby-dialog">
+                <div className="gm-form">
+                    <p className="lobby-confirm-name">«{confirming.name}»</p>
+                    <p>{confirming.role === "gm" ? "Все участники потеряют доступ к комнате. Отменить удаление будет нельзя." : "Чтобы вернуться, потребуется снова присоединиться по приглашению."}</p>
+                    {actionError && <p className="gm-error" role="alert">{actionError}</p>}
+                    <div className="gm-form-actions">
+                        <Button autoFocus disabled={busy} onClick={() => { setConfirmId(undefined); setActionError(undefined); }}>Отмена</Button>
+                        <Button variant="danger" disabled={busy} onClick={() => void remove(confirming)}>
+                            {confirming.role === "gm" ? "Удалить" : "Выйти"}
+                        </Button>
+                    </div>
+                </div>
+            </Modal>}
         </div>
     );
 }
-
-const styles = {
-    container: {
-        display: "flex",
-        flexDirection: "column" as const,
-        height: "100vh",
-    },
-    header: {
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        padding: "1rem 2rem",
-        borderBottom: "1px solid #2a2a2e",
-    },
-    userInfo: {
-        display: "flex",
-        flexDirection: "column" as const,
-    },
-    nickname: {
-        fontSize: "1rem",
-        fontWeight: 500,
-    },
-    email: {
-        fontSize: "0.75rem",
-        color: "#888",
-    },
-    logout: {
-        color: "#3a7bd5",
-        textDecoration: "underline",
-    },
-    profileButton: {
-        color: "#3a7bd5",
-        textDecoration: "underline",
-        marginRight: "1rem",
-    },
-    main: {
-        flex: 1,
-        padding: "2rem",
-        overflowY: "auto" as const,
-    },
-    grid: {
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-        gap: "1rem",
-    },
-    empty: {
-        display: "flex",
-        flexDirection: "column" as const,
-        alignItems: "center",
-        justifyContent: "center",
-        height: "100%",
-        color: "#888",
-        gap: "0.5rem",
-    },
-    emptyHint: {
-        fontSize: "0.875rem",
-    },
-    fab: {
-        position: "fixed" as const,
-        bottom: "2rem",
-        right: "2rem",
-        width: "56px",
-        height: "56px",
-        borderRadius: "50%",
-        background: "#3a7bd5",
-        color: "#fff",
-        fontSize: "1.75rem",
-        lineHeight: 1,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        boxShadow: "0 4px 12px rgba(0, 0, 0, 0.4)",
-    },
-    center: {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        height: "100vh",
-    },
-};
-
-export default LobbyPage;

@@ -41,6 +41,9 @@ model Room {
   gmId      String   @map("gm_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
 
+  description String?
+  coverUrl    String? @map("cover_url")
+
   gm             User               @relation("RoomGM", fields: [gmId], references: [id], onDelete: Cascade)
   members        RoomMember[]
   scenes         Scene[]
@@ -67,6 +70,8 @@ model RoomMember {
   actionConfirmed Boolean  @default(false) @map("action_confirmed")
   isOnline        Boolean  @default(false) @map("is_online")
   joinedAt        DateTime @default(now()) @map("joined_at")
+  pinned          Boolean  @default(false)
+  lastVisitedAt   DateTime? @map("last_visited_at")
 
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

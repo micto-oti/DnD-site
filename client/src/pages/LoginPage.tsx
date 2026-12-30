@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { login } from "@/api/auth.js";
 import { setToken } from "@/api/client.js";
@@ -10,6 +10,7 @@ function LoginPage(): React.JSX.Element
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+    const location = useLocation();
 
     const handleSubmit = async (e: React.FormEvent): Promise<void> =>
     {
@@ -23,7 +24,9 @@ function LoginPage(): React.JSX.Element
 
             setToken(response.token);
             localStorage.setItem("userId", response.user.id);
-            navigate("/lobby");
+            const invite = (location.state as { invite?: string } | null)?.invite;
+            const search = invite ? `?${new URLSearchParams({ join: invite })}` : "";
+            void navigate(`/lobby${search}`, { replace: true });
         }
         catch (err)
         {

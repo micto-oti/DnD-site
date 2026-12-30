@@ -170,6 +170,7 @@ function RoomPage(): React.JSX.Element {
             setScenes(state.scenes);
             setActiveSceneId(state.activeSceneId);
             setLoading(false);
+            setError(null);
             setDrawings(state.drawings);
             setMarkers(state.markers);
 
@@ -206,8 +207,9 @@ function RoomPage(): React.JSX.Element {
             setMemberOnline(userId, isOnline);
         };
 
-        const handleUserLeft = ({ userId }: { userId: string }): void => {
-            setMemberOnline(userId, false);
+        const handleUserLeft = ({ userId, membershipRemoved }: { userId: string; membershipRemoved?: boolean }): void => {
+            if (membershipRemoved) removeMember(userId);
+            else setMemberOnline(userId, false);
         };
 
         const handleSceneCreated = ({ scene }: { scene: Scene }): void => {
@@ -354,9 +356,14 @@ function RoomPage(): React.JSX.Element {
         socket.on("marker:expired", handleMarkerExpired);
         socket.on("error", handleError);
 
-        socket.emit("room:join", { roomId: id });
+        const joinCurrentRoom = (): void => {
+            socket.emit("room:join", { roomId: id });
+        };
+        socket.on("connect", joinCurrentRoom);
+        if (socket.connected) joinCurrentRoom();
 
         return () => {
+            socket.off("connect", joinCurrentRoom);
             socket.off("status:created", handleStatus);
             socket.off("status:updated", handleStatus);
             socket.off("room:state", handleState);
@@ -386,7 +393,7 @@ function RoomPage(): React.JSX.Element {
             socket.off("marker:deleted", handleMarkerDeleted);
             socket.off("marker:expired", handleMarkerExpired);
             socket.off("error", handleError);
-            socket.emit("room:leave");
+            if (socket.connected) socket.emit("room:leave");
             resetRoom();
             resetScenes();
             resetAssets();
@@ -456,7 +463,7 @@ function RoomPage(): React.JSX.Element {
                 <div>
                     <p style={styles.error}>{error}</p>
                     <button onClick={() => void navigate("/lobby")} style={styles.button}>
-                        В lobby
+                        В лобби
                     </button>
                 </div>
             </div>

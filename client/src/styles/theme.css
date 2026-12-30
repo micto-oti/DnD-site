@@ -1,0 +1,38 @@
+/* Assign a theme to an ancestor to override tokens for its subtree. */
+:root,
+[data-theme="blue-hour"] {
+    color-scheme: dark;
+    --gm-bg: #111a29;
+    --gm-bg-top: #172740;
+    --gm-surface: #202c40;
+    --gm-surface-raised: #335680;
+    --gm-header: #111a29cc;
+    --gm-search: #00000033;
+    --gm-overlay: #10111e;
+    --gm-menu: #10111eb2;
+    --gm-hover: #8dc9ff14;
+    --gm-selected: #8dc9ff29;
+    --gm-active: #8dc9ff38;
+    --gm-create-pressed: #88c8ffc2;
+    --gm-divider: #a6b6cf3b;
+    --gm-text: #f5f6fc;
+    --gm-text-muted: #a6b6cf;
+    --gm-accent: #8dc9ff;
+    --gm-accent-soft: #8dc9ff21;
+    --gm-create: #88c8ff;
+    --gm-online: #78d6b7;
+    --gm-danger: #ff9c9c;
+}
+
+:root {
+    --gm-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --gm-size-xs: 16px;
+    --gm-size-sm: 32px;
+    --gm-size-md: 48px;
+    --gm-size-lg: 64px;
+    --gm-size-header: 80px;
+    --gm-radius-control: 10px;
+    --gm-radius-panel: 12px;
+    --gm-radius-card: 16px;
+    --gm-radius-avatar: 24px;
+}

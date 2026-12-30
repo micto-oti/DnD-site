@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { updateMe } from "@/api/users.js";
+import Button from "@/components/common/Button.js";
+import Input from "@/components/common/Input.js";
 import Modal from "@/components/common/Modal.js";
 import type { User } from "@gm-table/shared";
 
@@ -10,6 +12,7 @@ interface ProfileModalProps
     user: User | null;
     onClose: () => void;
     onUpdate: (user: User) => void;
+    onLogout?: () => void;
 }
 
 function ProfileModal({
@@ -17,6 +20,7 @@ function ProfileModal({
     user,
     onClose,
     onUpdate,
+    onLogout,
 }: ProfileModalProps): React.JSX.Element | null
 {
     const [nickname, setNickname] = useState("");
@@ -62,20 +66,19 @@ function ProfileModal({
 
     return (
         <Modal open={open} onClose={onClose} title="Профиль">
-            <form onSubmit={handleSubmit} style={styles.form}>
-                <label style={styles.label}>
+            <form onSubmit={handleSubmit} className="gm-form">
+                <label className="gm-field">
                     Email
-                    <input
+                    <Input
                         type="text"
                         value={user.email}
                         disabled
-                        style={styles.inputDisabled}
                     />
                 </label>
 
-                <label style={styles.label}>
+                <label className="gm-field">
                     Ник
-                    <input
+                    <Input
                         type="text"
                         value={nickname}
                         onChange={(e) => setNickname(e.target.value)}
@@ -83,79 +86,23 @@ function ProfileModal({
                         maxLength={20}
                         required
                         disabled={loading}
-                        style={styles.input}
                     />
                 </label>
 
-                {error && <div style={styles.error}>{error}</div>}
+                {error && <div className="gm-error" role="alert">{error}</div>}
 
-                <div style={styles.actions}>
-                    <button type="button" onClick={onClose} disabled={loading} style={styles.cancel}>
+                <div className="gm-form-actions">
+                    {onLogout && <Button variant="quiet" disabled={loading} onClick={onLogout}>Выйти</Button>}
+                    <Button type="button" onClick={onClose} disabled={loading} variant="quiet">
                         Отмена
-                    </button>
-                    <button type="submit" disabled={loading} style={styles.submit}>
+                    </Button>
+                    <Button type="submit" disabled={loading} variant="primary">
                         {loading ? "Сохранение..." : "Сохранить"}
-                    </button>
+                    </Button>
                 </div>
             </form>
         </Modal>
     );
 }
-
-const styles = {
-    form: {
-        display: "flex",
-        flexDirection: "column" as const,
-        gap: "0.75rem",
-    },
-    label: {
-        display: "flex",
-        flexDirection: "column" as const,
-        gap: "0.375rem",
-        fontSize: "0.8125rem",
-        color: "#aaa",
-    },
-    input: {
-        padding: "0.5rem 0.625rem",
-        background: "#1a1a1d",
-        border: "1px solid #3a3a3e",
-        borderRadius: "4px",
-        color: "#e8e8e8",
-        fontSize: "0.875rem",
-    },
-    inputDisabled: {
-        padding: "0.5rem 0.625rem",
-        background: "#0a0a0c",
-        border: "1px solid #2a2a2e",
-        borderRadius: "4px",
-        color: "#666",
-        fontSize: "0.875rem",
-    },
-    error: {
-        color: "#e74c3c",
-        fontSize: "0.8125rem",
-    },
-    actions: {
-        display: "flex",
-        justifyContent: "flex-end",
-        gap: "0.5rem",
-        marginTop: "0.25rem",
-    },
-    cancel: {
-        padding: "0.5rem 1rem",
-        background: "#2a2a2e",
-        color: "#e8e8e8",
-        borderRadius: "4px",
-        fontSize: "0.8125rem",
-    },
-    submit: {
-        padding: "0.5rem 1rem",
-        background: "#3a7bd5",
-        color: "#fff",
-        borderRadius: "4px",
-        fontSize: "0.8125rem",
-        fontWeight: 500,
-    },
-};
 
 export default ProfileModal;

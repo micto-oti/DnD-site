@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { prisma } from "@/db/prisma.js";
 import { DEFAULT_ASSET_FOLDER_NAME, DEFAULT_STATUSES } from "@gm-table/shared";
-import type { CreateRoomInput, Role, Room, RoomMemberWithUser } from "@gm-table/shared";
+import type { CreateRoomInput, LobbyRoom, Role, Room, RoomMemberWithUser } from "@gm-table/shared";
 
 /**
  * Генерирует короткий id для комнаты (8 символов).
@@ -57,6 +57,8 @@ export async function createRoom(
                 shortId,
                 name: input.name,
                 gmId: userId,
+                description: input.description || null,
+                coverUrl: input.coverUrl,
             },
         });
 
@@ -69,11 +71,16 @@ export async function createRoom(
             },
         });
 
+        const initialScene = await tx.scene.create({
+            data: { roomId: created.id, name: "Новая сцена" },
+        });
+
         // Состояние комнаты
         await tx.roomState.create({
             data: {
                 roomId: created.id,
                 turnState: "active",
+                activeSceneId: initialScene.id,
             },
         });
 
@@ -89,7 +96,7 @@ export async function createRoom(
 
         // Копируем дефолтные статусы
         await tx.statusDefinition.createMany({
-            data: DEFAULT_STATUSES.map((s, index) => ({
+            data: DEFAULT_STATUSES.map((s) => ({
                 id: s.id,
                 roomId: created.id,
                 name: s.name,
@@ -112,50 +119,79 @@ export async function createRoom(
 /**
  * Присоединяет пользователя к комнате.
  */
-export async function joinRoom(
-    userId: string,
-    shortId: string,
-    role: Role = "player",
-): Promise<Room>
+export async function joinRoom(userId: string, shortId: string): Promise<Room>
 {
-    const room = await prisma.room.findUnique({
-        where: { shortId },
-        include: { members: true },
-    });
+    const room = await prisma.room.findUnique({ where: { shortId } });
 
     if (!room)
     {
         throw new RoomError("ROOM_NOT_FOUND", "Комната не найдена");
     }
 
-    const alreadyMember = room.members.some((m) => m.userId === userId);
-
-    if (!alreadyMember)
-    {
-        await prisma.roomMember.create({
-            data: {
-                roomId: room.id,
-                userId,
-                role,
-            },
-        });
-    }
+    await prisma.roomMember.createMany({
+        data: [{ roomId: room.id, userId, role: "player" }],
+        skipDuplicates: true,
+    });
 
     return toRoomDto(room);
 }
 
-/**
- * Список комнат, в которых состоит пользователь.
- */
-export async function getUserRooms(userId: string): Promise<Room[]>
+/** Список комнат и метаданные текущего участника для лобби. */
+export async function getUserRooms(userId: string): Promise<LobbyRoom[]>
 {
     const memberships = await prisma.roomMember.findMany({
         where: { userId },
-        include: { room: true },
+        include: { room: { include: { members: { where: { isOnline: true }, select: { role: true } } } } },
         orderBy: { joinedAt: "desc" },
     });
 
-    return memberships.map((m) => toRoomDto(m.room));
+    return memberships.map(({ room, role, pinned, lastVisitedAt }) => ({
+        ...toRoomDto(room),
+        description: room.description,
+        coverUrl: room.coverUrl,
+        role,
+        pinned,
+        lastVisitedAt: lastVisitedAt?.toISOString() ?? null,
+        onlineCount: room.members.length,
+        hasOnlinePlayers: room.members.some((member) => member.role === "player"),
+    }));
+}
+
+export async function setRoomPinned(userId: string, roomId: string, pinned: boolean): Promise<boolean>
+{
+    const { count } = await prisma.roomMember.updateMany({
+        where: { userId, roomId },
+        data: { pinned },
+    });
+
+    return count > 0;
+}
+
+export async function deleteOwnedRoom(userId: string, roomId: string): Promise<boolean>
+{
+    const { count } = await prisma.room.deleteMany({ where: { id: roomId, gmId: userId } });
+    return count > 0;
+}
+
+export async function leaveRoom(userId: string, roomId: string)
+{
+    return await prisma.$transaction(async (tx) =>
+    {
+        const { count } = await tx.roomMember.deleteMany({
+            where: { userId, roomId, role: "player", room: { gmId: { not: userId } } },
+        });
+
+        if (!count)
+        {
+            return null;
+        }
+
+        const tokens = await tx.token.updateManyAndReturn({
+            where: { roomId, ownerId: userId, isOnline: true },
+            data: { isOnline: false },
+        });
+        return tokens;
+    });
 }
 
 /**

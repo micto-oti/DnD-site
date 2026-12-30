@@ -1,75 +1,63 @@
 import { useState } from "react";
 
+import Button from "@/components/common/Button.js";
+import Input from "@/components/common/Input.js";
 import Modal from "@/components/common/Modal.js";
-import CreateRoomModal from "./CreateRoomModal.js";
-import JoinRoomModal from "./JoinRoomModal.js";
+import type { CreateRoomInput } from "@gm-table/shared";
 
-interface CreateOrJoinModalProps
-{
-    open: boolean;
+import CreateRoomModal from "./CreateRoomModal.js";
+
+interface CreateOrJoinModalProps {
     onClose: () => void;
-    onCreate: (name: string) => Promise<void>;
+    onCreate: (input: CreateRoomInput) => Promise<void>;
     onJoin: (shortId: string) => Promise<void>;
+    inviteId: string;
 }
 
-function CreateOrJoinModal({
-    open,
-    onClose,
-    onCreate,
-    onJoin,
-}: CreateOrJoinModalProps): React.JSX.Element
-{
-    const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
+export default function CreateOrJoinModal({ onClose, onCreate, onJoin, inviteId }: CreateOrJoinModalProps): React.JSX.Element {
+    const [create, setCreate] = useState(false);
+    const [shortId, setShortId] = useState(inviteId);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string>();
 
-    const handleClose = (): void =>
-    {
-        setMode("choose");
-        onClose();
-    };
+    async function submit(event: React.FormEvent): Promise<void> {
+        event.preventDefault();
+        if (loading) return;
+
+        setLoading(true);
+        setError(undefined);
+        try {
+            await onJoin(shortId.trim().toLowerCase());
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "Не удалось присоединиться");
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    if (create) {
+        return <CreateRoomModal onClose={onClose} onBack={() => setCreate(false)} onCreate={onCreate} />;
+    }
 
     return (
-        <>
-            <Modal open={open && mode === "choose"} onClose={handleClose} title="Что делаем?">
-                <div style={styles.choices}>
-                    <button onClick={() => setMode("create")} style={styles.choice}>
-                        Создать игру
-                    </button>
-                    <button onClick={() => setMode("join")} style={styles.choice}>
-                        Присоединиться
-                    </button>
+        <Modal open onClose={() => { if (!loading) onClose(); }} title="Добавить комнату" size="compact" closeButton={!loading} className="lobby-dialog">
+            <form onSubmit={submit} className="gm-form lobby-join-form">
+                <label className="gm-field">
+                    Короткий ID
+                    <Input value={shortId} autoComplete="off" placeholder="Введи ID комнаты" maxLength={20}
+                        disabled={loading} aria-invalid={Boolean(error)} onChange={(event) => {
+                            setShortId(event.target.value);
+                            setError(undefined);
+                        }} />
+                </label>
+                {error && <p className="gm-error" role="alert">{error}</p>}
+                <Button type="submit" variant="quiet" disabled={loading || !shortId.trim()}>
+                    {loading ? "Подключение…" : "Присоединиться"}
+                </Button>
+                <div className="lobby-dialog-footer">
+                    <Button disabled={loading} onClick={() => setCreate(true)}>Создать комнату</Button>
                 </div>
-            </Modal>
-
-            <CreateRoomModal
-                open={open && mode === "create"}
-                onClose={handleClose}
-                onCreate={onCreate}
-            />
-
-            <JoinRoomModal
-                open={open && mode === "join"}
-                onClose={handleClose}
-                onJoin={onJoin}
-            />
-        </>
+            </form>
+        </Modal>
     );
 }
-
-const styles = {
-    choices: {
-        display: "flex",
-        flexDirection: "column" as const,
-        gap: "0.75rem",
-    },
-    choice: {
-        padding: "1rem",
-        background: "#1a1a1d",
-        border: "1px solid #3a3a3e",
-        borderRadius: "4px",
-        fontSize: "1rem",
-        textAlign: "left" as const,
-        color: "#e8e8e8",
-    },
-};
-
-export default CreateOrJoinModal;

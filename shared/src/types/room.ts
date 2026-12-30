@@ -23,6 +23,18 @@ export interface Room
     createdAt: string;
 }
 
+/** Сводка комнаты для текущего участника. */
+export interface LobbyRoom extends Room
+{
+    role: Role;
+    onlineCount: number;
+    hasOnlinePlayers: boolean;
+    pinned: boolean;
+    lastVisitedAt: string | null;
+    description: string | null;
+    coverUrl: string | null;
+}
+
 /**
  * Участник комнаты.
  * Соответствует записи в таблице `room_members`.
@@ -68,6 +80,8 @@ export interface RoomState
 export interface CreateRoomInput
 {
     name: string;
+    description?: string;
+    coverUrl?: string;
 }
 
 /**

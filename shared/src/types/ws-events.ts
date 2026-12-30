@@ -132,7 +132,7 @@ export interface ServerToClientEvents
     // --- Подключение к комнате ---
     "room:state": (payload: RoomInitialState) => void;
     "room:user-joined": (payload: { member: RoomMemberWithUser }) => void;
-    "room:user-left": (payload: { userId: string }) => void;
+    "room:user-left": (payload: { userId: string; membershipRemoved?: boolean }) => void;
     "member:online-changed": (payload: { userId: string; isOnline: boolean }) => void;
 
     // --- Сцена ---

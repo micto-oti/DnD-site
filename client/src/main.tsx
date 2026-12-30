@@ -5,6 +5,9 @@ import { BrowserRouter } from "react-router-dom";
 import App from "@/App";
 
 import "./index.css";
+import "./styles/inter.css";
+import "./styles/theme.css";
+import "./styles/controls.css";
 
 const rootElement = document.getElementById("root");
 

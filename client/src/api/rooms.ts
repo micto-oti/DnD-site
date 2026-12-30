@@ -1,4 +1,4 @@
-import type { CreateRoomInput, Role, Room } from "@gm-table/shared";
+import type { CreateRoomInput, LobbyRoom, Role, Room } from "@gm-table/shared";
 
 import { apiFetch } from "./client.js";
 
@@ -16,9 +16,9 @@ export async function createRoom(input: CreateRoomInput): Promise<Room>
 /**
  * Список моих комнат.
  */
-export async function getRooms(): Promise<Room[]>
+export async function getRooms(signal?: AbortSignal): Promise<LobbyRoom[]>
 {
-    return await apiFetch<Room[]>("/api/rooms");
+    return await apiFetch<LobbyRoom[]>("/api/rooms", { signal });
 }
 
 /**
@@ -30,4 +30,18 @@ export async function joinRoom(shortId: string, role?: Role): Promise<Room>
         method: "POST",
         body: JSON.stringify({ shortId, role }),
     });
+}
+
+export async function pinRoom(roomId: string, pinned: boolean): Promise<{ pinned: boolean }>
+{
+    return await apiFetch(`/api/rooms/${roomId}/pin`, {
+        method: "PATCH",
+        body: JSON.stringify({ pinned }),
+    });
+}
+
+export async function removeLobbyRoom(roomId: string, mode: "delete" | "leave"): Promise<void>
+{
+    const path = `/api/rooms/${roomId}${mode === "leave" ? "/membership" : ""}`;
+    await apiFetch(path, { method: "DELETE" });
 }

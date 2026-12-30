@@ -1,98 +1,81 @@
-import { useEffect, useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
+
+import "./Modal.css";
 
 interface ModalProps {
     open: boolean;
     onClose: () => void;
     title?: string;
     children: React.ReactNode;
-    size?: "default" | "wide";
+    size?: "default" | "compact" | "large" | "wide";
+    closeButton?: boolean;
+    className?: string;
     ariaLabel?: string;
 }
 
-function Modal({
-    open,
-    onClose,
-    title,
-    children,
-    size = "default",
-    ariaLabel,
-}: ModalProps): React.JSX.Element | null {
+export default function Modal({ open, onClose, title, children, size = "default", ariaLabel, closeButton = false, className = "" }: ModalProps): React.JSX.Element | null {
     const titleId = useId();
+    const dialogRef = useRef<HTMLDialogElement>(null);
+    const startedOnBackdrop = useRef(false);
 
-    useEffect(() => {
-        if (!open) {
+    useLayoutEffect(() => {
+        const dialog = dialogRef.current;
+
+        if (!open || !dialog) {
             return;
         }
 
-        const handleEscape = (e: KeyboardEvent): void => {
-            if (e.key === "Escape") {
-                onClose();
-            }
+        const trigger = document.activeElement;
+        dialog.showModal();
+
+        return () => {
+            dialog.close();
+            // React can remove the focused dialog while handling the dismiss event.
+            queueMicrotask(() => {
+                if (trigger instanceof HTMLElement && trigger.isConnected && document.activeElement === document.body) {
+                    trigger.focus({ preventScroll: true });
+                }
+            });
         };
-
-        window.addEventListener("keydown", handleEscape);
-
-        return () => window.removeEventListener("keydown", handleEscape);
-    }, [open, onClose]);
+    }, [open]);
 
     if (!open) {
         return null;
     }
 
     return (
-        <div style={styles.overlay} onClick={onClose}>
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-label={title ? undefined : ariaLabel}
-                aria-labelledby={title ? titleId : undefined}
-                style={{
-                    ...styles.modal,
-                    ...(size === "wide" ? styles.wideModal : {}),
-                }}
-                onClick={(e) => e.stopPropagation()}
-            >
-                {title && (
-                    <h2 id={titleId} style={styles.title}>
-                        {title}
-                    </h2>
-                )}
+        <dialog
+            ref={dialogRef}
+            className={`gm-dialog gm-dialog--${size} ${className}`}
+            aria-label={title ? undefined : ariaLabel}
+            aria-labelledby={title ? titleId : undefined}
+            onCancel={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onClose();
+            }}
+            onKeyDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => {
+                startedOnBackdrop.current = event.target === event.currentTarget;
+                event.stopPropagation();
+            }}
+            onClick={(event) => {
+                event.stopPropagation();
+                if (event.target === event.currentTarget && startedOnBackdrop.current) {
+                    onClose();
+                }
+                startedOnBackdrop.current = false;
+            }}
+        >
+            <div className="gm-dialog-content">
+                {closeButton && <button type="button" className="gm-dialog-close" onClick={onClose} aria-label="Закрыть">
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true">
+                        <path d="m4 4 10 10M14 4 4 14" />
+                    </svg>
+                </button>}
+                {title && <h2 id={titleId} className="gm-dialog-title">{title}</h2>}
                 {children}
             </div>
-        </div>
+        </dialog>
     );
 }
-
-const styles = {
-    overlay: {
-        position: "fixed" as const,
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.6)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-    },
-    modal: {
-        background: "#2a2a2e",
-        borderRadius: "8px",
-        padding: "1.5rem",
-        minWidth: "min(320px, calc(100vw - 2rem))",
-        maxWidth: "480px",
-        boxSizing: "border-box" as const,
-    },
-    wideModal: {
-        width: "calc(100% - 1rem)",
-        height: "min(85%, calc(100dvh - 1rem))",
-        minWidth: 0,
-        maxWidth: "70%",
-        padding: 0,
-        overflow: "hidden" as const,
-    },
-    title: {
-        marginBottom: "1rem",
-        fontSize: "1.25rem",
-    },
-};
-
-export default Modal;

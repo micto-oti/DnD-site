@@ -20,7 +20,6 @@ import PreviewLayer from "./layers/PreviewLayer.js";
 import { useDrawing } from "@/hooks/useDrawing.js";
 import TextLayer from "./layers/TextLayer.js";
 import MarkerLayer from "./layers/MarkerLayer.js";
-import { useMarkerStore } from "@/store/marker.store.js";
 import { getSocket } from "@/ws/socket.js";
 import { useUiStore } from "@/store/ui.store.js";
 import type { Drawing } from "@gm-table/shared";
@@ -135,9 +134,10 @@ function SceneCanvas({
 
     const imageUrl = backgroundUrl ? `${API_URL}${backgroundUrl}` : null;
 
-    const handleStageDblClick = (e: Konva.KonvaEventObject<MouseEvent>): void =>
+    const handleStageDblClick = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>): void =>
     {
-        if (activeTool || player?.targeting || e.evt.button !== 0) return;
+        if (activeTool || (player && !player.canMark())) return;
+        if (e.evt.shiftKey || ("button" in e.evt && e.evt.button !== 0)) return;
 
         const stage = e.target.getStage();
         const pointer = stage?.getPointerPosition();
@@ -151,7 +151,7 @@ function SceneCanvas({
         const clickedToken = findTokenAtPoint(
             pointer.x,
             pointer.y,
-            tokens,
+            tokens.filter(token => visibleOnTable(token, isGm)),
             scale,
         );
 
@@ -276,12 +276,13 @@ function SceneCanvas({
                     onMouseMove={handleMouseMove}
                     onMouseUp={handleMouseUp}
                     onClick={event => {
-                        if (event.evt.button !== 0 || (isGm && event.evt.shiftKey && !activeTool)) return;
+                        if (event.evt.button !== 0 || (event.evt.shiftKey && !activeTool)) return;
                         if (activeTool) handleStageClick(event);
                         else player?.click(null);
                     }}
                     onTap={() => player?.click(null)}
                     onDblClick={handleStageDblClick}
+                    onDblTap={handleStageDblClick}
                     onContextMenu={handleContextMenu}
                 >
                     <BackgroundLayer

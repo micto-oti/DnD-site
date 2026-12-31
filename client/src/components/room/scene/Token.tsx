@@ -117,24 +117,14 @@ function Token({
             onMouseEnter={() => player?.hover(token.id)}
             onMouseLeave={() => player?.hover(null)}
             onClick={event => {
-                if (!player || activeTool || event.evt.button !== 0 || (isGm && event.evt.shiftKey)) return;
+                if (!player || activeTool || event.evt.button !== 0) return;
                 event.cancelBubble = true;
-                player.click(token.id);
-            }}
-            onDblClick={event => {
-                if (!player || activeTool || event.evt.button !== 0 || (isGm && event.evt.shiftKey)) return;
-                event.cancelBubble = true;
-                player.click(token.id, true);
+                player.click(token.id, event.evt.shiftKey);
             }}
             onTap={event => {
                 if (!player || activeTool) return;
                 event.cancelBubble = true;
                 player.click(token.id);
-            }}
-            onDblTap={event => {
-                if (!player || activeTool) return;
-                event.cancelBubble = true;
-                player.click(token.id, true);
             }}
             onContextMenu={(e) =>
             {

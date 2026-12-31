@@ -55,16 +55,20 @@ export function usePlayerInteraction(roomId: string | undefined, tokens: Token[]
         }
     }
 
-    function click(id: string | null, double = false) {
-        if (tool || state.dragging || lock.current || performance.now() < suppressUntil.current) return;
+    function inputBlocked() {
+        return tool || state.dragging || lock.current || performance.now() < suppressUntil.current;
+    }
+
+    function click(id: string | null, openDossier = false) {
+        if (inputBlocked()) return;
         if (state.activeAbilityId) {
-            if (id && !double) {
+            if (id) {
                 suppressUntil.current = performance.now() + 450;
                 void apply(id);
             }
             return;
         }
-        if (id && double) dispatch({ type: "dossier", id });
+        if (id && openDossier) dispatch({ type: "dossier", id });
         else dispatch({ type: "select", id });
     }
 
@@ -78,6 +82,7 @@ export function usePlayerInteraction(roomId: string | undefined, tokens: Token[]
             targeting: Boolean(active || pending),
             hover: (id: string | null) => { if (!tool) dispatch({ type: "hover", id }); },
             drag: (dragging: boolean) => dispatch({ type: "drag", active: dragging }),
+            canMark: () => !inputBlocked() && !state.activeAbilityId,
             click,
         },
     };

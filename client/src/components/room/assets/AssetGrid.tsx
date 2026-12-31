@@ -30,11 +30,13 @@ function AssetGrid({ assets, onEdit }: AssetGridProps): React.JSX.Element
 
 const styles = {
     grid: {
-        display: "flex",
+        display: "grid",
+        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+        alignContent: "start",
         gap: "0.5rem",
-        padding: "0.5rem 4rem 0.5rem 0.5rem",
+        padding: "0 0 64px",
         height: "100%",
-        overflowX: "auto" as const,
+        overflowY: "auto" as const,
         alignItems: "center",
     },
     empty: {
@@ -42,7 +44,7 @@ const styles = {
         alignItems: "center",
         justifyContent: "center",
         height: "100%",
-        color: "#666",
+        color: "var(--gm-text-muted)",
         fontSize: "0.875rem",
     },
 };

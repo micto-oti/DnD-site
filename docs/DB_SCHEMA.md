@@ -184,6 +184,9 @@ model Token {
     level      Int? @map("level")
     experience Int? @map("experience")
 
+    faction      String?  @db.VarChar(100)
+    factionRole  String?  @map("faction_role") @db.VarChar(100)
+    hiddenFields String[] @default([]) @map("hidden_fields")
     statuses Json @default("[]")
 
     createdAt DateTime @default(now()) @map("created_at")
@@ -213,6 +216,8 @@ isOnline	Boolean	Онлайн ли (для токенов игроков)
 hpCurrent, hpMax	Int?	Null = нет HP (объект)
 spCurrent, spMax	Int?	Null = нет SP
 level, experience	Int?	Null = нет
+faction, factionRole	String?	Фракция и должность в ней, до 100 символов каждая
+hiddenFields	String[]	Поля, скрытые от всех, кроме владельца и ГМа. Пустой список открывает все поля
 statuses	JSON	Массив [{ id, stacks, count }]
 JSONB:
 

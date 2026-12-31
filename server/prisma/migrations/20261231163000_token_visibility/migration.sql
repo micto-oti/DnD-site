@@ -1,0 +1,1 @@
+ALTER TABLE "tokens" ADD COLUMN "hidden_fields" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

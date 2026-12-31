@@ -1,3 +1,4 @@
+import { emitToken } from "@/ws/token-visibility.js";
 import { Prisma } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -18,7 +19,7 @@ export async function registerTokenStatusRoutes(app: FastifyInstance): Promise<v
                 if (parsed && !parsed.success) return reply.code(400).send({ message: "Недопустимые значения эффекта" });
                 try {
                     const token = await mutate(request.params.tokenId, request.params.statusId, request.user!.sub, action, parsed?.success ? parsed.data : undefined);
-                    app.io.to(`room:${token.roomId}`).emit("token:updated", { token });
+                    emitToken(app.io, token);
                     return reply.send(token);
                 } catch (error) {
                     if (error instanceof StatusError) return reply.code(error.statusCode).send({ message: error.message });

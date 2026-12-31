@@ -5,9 +5,10 @@ import ColorPicker from "./ColorPicker.js";
 interface ToolSettingsProps
 {
     category: ToolCategory;
-    onClose: () => void;
-    onMouseEnter: () => void;
-    onMouseLeave: () => void;
+    embedded?: boolean;
+    onClose?: () => void;
+    onMouseEnter?: () => void;
+    onMouseLeave?: () => void;
 }
 
 /**
@@ -15,6 +16,7 @@ interface ToolSettingsProps
  */
 function ToolSettings({ 
     category,
+    embedded,
     onMouseEnter,
     onMouseLeave,
 }: ToolSettingsProps): React.JSX.Element | null
@@ -43,7 +45,7 @@ function ToolSettings({
 
     return (
         <div 
-            style={styles.menu}
+            style={embedded ? undefined : styles.menu}
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
         >
@@ -178,7 +180,7 @@ const styles = {
     },
     toolButtonActive: {
         background: "#3a7bd5",
-        borderColor: "#3a7bd5",
+        border: "1px solid #3a7bd5",
         color: "#fff",
     },
     checkbox: {

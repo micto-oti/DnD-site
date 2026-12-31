@@ -1,3 +1,4 @@
+import { emitToken } from "@/ws/token-visibility.js";
 import type { FastifyInstance } from "fastify";
 import { Server as SocketIOServer } from "socket.io";
 
@@ -101,7 +102,7 @@ export async function registerWebSocket(app: FastifyInstance): Promise<SocketSer
 
                         for (const token of offlineTokens)
                         {
-                            io.to(room).emit("token:updated", { token });
+                            emitToken(io, token);
                         }
 
                         io.to(room).emit("room:user-left", { userId });

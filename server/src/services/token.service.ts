@@ -1,5 +1,5 @@
 import { prisma } from "@/db/prisma.js";
-import { DEFAULT_TOKEN_COLOR, COLOR_PALETTE } from "@gm-table/shared";
+import { DOSSIER_FIELDS, DEFAULT_TOKEN_COLOR, COLOR_PALETTE } from "@gm-table/shared";
 import type {
     CreateTokenInput,
     Token,
@@ -28,6 +28,15 @@ export class TokenError extends Error
     }
 }
 
+// REST and Socket.IO use the same service. Empty strings clear optional profile fields.
+function profileText(value: string | null | undefined): string | null {
+    if (value == null) return null;
+    if (typeof value !== "string" || value.trim().length > 100) {
+        throw new TokenError("INVALID_PROFILE", "Фракция и должность должны быть не длиннее 100 символов");
+    }
+    return value.trim() || null;
+}
+
 /**
  * Создаёт токен.
  */
@@ -54,7 +63,7 @@ export async function createToken(
     if (input.assetId)
     {
         asset = await prisma.asset.findUnique({
-            where: { id: input.assetId },
+            where: { id: input.assetId, roomId },
             select: {
                 id: true,
                 name: true,
@@ -104,6 +113,8 @@ export async function createToken(
             roomId,
             assetId: input.assetId ?? null,
             name,
+            faction: profileText(input.faction),
+            factionRole: profileText(input.factionRole),
             imageUrl: input.imageUrl ?? asset?.imageUrl ?? null,
             x,
             y,
@@ -131,10 +142,20 @@ export async function createToken(
 export async function updateToken(
     tokenId: string,
     input: UpdateTokenInput,
+    isGm = false,
 ): Promise<Token>
 {
     const data: Record<string, unknown> = {};
 
+    if (input.hiddenFields !== undefined) {
+        if (!isGm || !Array.isArray(input.hiddenFields) || input.hiddenFields.length > DOSSIER_FIELDS.length ||
+            !input.hiddenFields.every(field => DOSSIER_FIELDS.includes(field))) {
+            throw new TokenError("INVALID_VISIBILITY", "Недопустимые настройки видимости");
+        }
+        data.hiddenFields = [...new Set(input.hiddenFields)];
+    }
+    if (input.faction !== undefined) data.faction = profileText(input.faction);
+    if (input.factionRole !== undefined) data.factionRole = profileText(input.factionRole);
     if (input.name !== undefined) data.name = input.name;
     if (input.imageUrl !== undefined) data.imageUrl = input.imageUrl;
     if (input.x !== undefined) data.x = input.x;
@@ -228,27 +249,11 @@ export async function setUserOnline(
     isOnline: boolean,
 ): Promise<Token[]>
 {
-    const tokens = await prisma.token.findMany({
-        where: {
-            roomId,
-            ownerId: userId,
-        },
-    });
-
-    if (tokens.length === 0)
-    {
-        return [];
-    }
-
-    await prisma.token.updateMany({
-        where: {
-            roomId,
-            ownerId: userId,
-        },
+    const tokens = await prisma.token.updateManyAndReturn({
+        where: { roomId, ownerId: userId },
         data: { isOnline },
     });
-
-    return tokens.map((t) => toTokenDto({ ...t, isOnline }));
+    return tokens.map(toTokenDto);
 }
 
 /**
@@ -324,6 +329,9 @@ export function toTokenDto(token: {
     roomId: string;
     assetId: string | null;
     name: string;
+    hiddenFields: string[];
+    faction: string | null;
+    factionRole: string | null;
     imageUrl: string | null;
     x: number;
     y: number;
@@ -348,6 +356,9 @@ export function toTokenDto(token: {
         roomId: token.roomId,
         assetId: token.assetId,
         name: token.name,
+        hiddenFields: DOSSIER_FIELDS.filter(field => token.hiddenFields?.includes(field)),
+        faction: token.faction ?? null,
+        factionRole: token.factionRole ?? null,
         imageUrl: token.imageUrl,
         x: token.x,
         y: token.y,

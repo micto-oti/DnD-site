@@ -16,7 +16,7 @@ import type {
 
 import { getAssets, getFolders } from "@/api/assets.js";
 import { createScene as apiCreateScene } from "@/api/scenes.js";
-import AssetPanel from "@/components/room/assets/AssetPanel.js";
+import GmTable from "@/components/room/table/GmTable.js";
 import CreateCharacterModal from "@/components/room/modals/CreateCharacterModal.js";
 import CharacterNotesModal from "@/components/room/notes/CharacterNotesModal.js";
 import SceneCanvas from "@/components/room/scene/SceneCanvas.js";
@@ -25,8 +25,9 @@ import TokenContextMenu from "@/components/room/scene/TokenContextMenu.js";
 import CreateSceneModal from "@/components/room/scenes/CreateSceneModal.js";
 import SceneContextMenu from "@/components/room/scenes/SceneContextMenu.js";
 import SceneEditModal from "@/components/room/scenes/SceneEditModal.js";
-import SceneList from "@/components/room/scenes/SceneList.js";
-import SidePanel from "@/components/room/sidebar/SidePanel.js";
+import PlayerTable from "@/components/room/player/PlayerTable.js";
+import Tablet from "@/components/room/player/Tablet.js";
+import { usePlayerInteraction } from "@/components/room/player/usePlayerInteraction.js";
 import { useAssetStore } from "@/store/asset.store.js";
 import { useDrawingStore } from "@/store/drawing.store.js";
 import { useMarkerStore } from "@/store/marker.store.js";
@@ -74,7 +75,6 @@ function RoomPage(): React.JSX.Element {
     const updateToken = useRoomStore((s) => s.updateToken);
     const moveToken = useRoomStore((s) => s.moveToken);
     const removeToken = useRoomStore((s) => s.removeToken);
-    const [, setHoveredTokenId] = useState<string | null>(null);
     const setDrawings = useDrawingStore((s) => s.setDrawings);
     const addDrawing = useDrawingStore((s) => s.addDrawing);
     const removeDrawing = useDrawingStore((s) => s.removeDrawing);
@@ -89,6 +89,7 @@ function RoomPage(): React.JSX.Element {
 
     const myUserId = localStorage.getItem("userId");
     const isGm = room !== null && myUserId !== null && room.gmId === myUserId;
+    const player = usePlayerInteraction(room?.id, tokens, myUserId, isGm);
 
     const [tokenMenu, setTokenMenu] = useState<{
         tokenId: string;
@@ -216,6 +217,10 @@ function RoomPage(): React.JSX.Element {
             addScene(scene);
         };
 
+        const handleSceneUpdated = ({ scene }: { scene: Scene }): void => {
+            useSceneStore.getState().updateScene(scene);
+        };
+
         const handleSceneDeleted = ({ sceneId }: { sceneId: string }): void => {
             removeScene(sceneId);
         };
@@ -333,6 +338,7 @@ function RoomPage(): React.JSX.Element {
         socket.on("room:user-left", handleUserLeft);
         socket.on("member:online-changed", handleMemberOnlineChanged);
         socket.on("scene:created", handleSceneCreated);
+        socket.on("scene:updated", handleSceneUpdated);
         socket.on("scene:deleted", handleSceneDeleted);
         socket.on("scene:activated", handleSceneActivated);
         socket.on("token:created", handleTokenCreated);
@@ -371,6 +377,7 @@ function RoomPage(): React.JSX.Element {
             socket.off("room:user-left", handleUserLeft);
             socket.off("member:online-changed", handleMemberOnlineChanged);
             socket.off("scene:created", handleSceneCreated);
+            socket.off("scene:updated", handleSceneUpdated);
             socket.off("scene:deleted", handleSceneDeleted);
             socket.off("scene:activated", handleSceneActivated);
             socket.off("token:created", handleTokenCreated);
@@ -581,42 +588,23 @@ function RoomPage(): React.JSX.Element {
 
     return (
         <div style={styles.container}>
-            <header style={styles.header}>
-                <div>
-                    <div style={styles.roomName}>{room.name}</div>
-                    <div style={styles.roomId}>ID: {room.shortId}</div>
-                </div>
-                <div style={styles.headerActions}>
-                    {isGm ? (
-                        <button
-                            onClick={handleRecenterAll}
-                            style={styles.headerButton}
-                            title="Вернуть всех в центр"
-                        >
-                            ⛶ Вернуть всех
-                        </button>
-                    ) : (
-                        <button
-                            onClick={handleRecenterMine}
-                            style={styles.headerButton}
-                            title="Вернуть мой токен"
-                        >
-                            ⛶ Вернуть мой токен
-                        </button>
-                    )}
-                </div>
-            </header>
-
-            <SceneList
+            {isGm ? <GmTable
+                key={"gm:" + room.id}
+                room={room}
                 scenes={scenes}
                 activeSceneId={activeSceneId}
-                isGm={isGm}
                 onActivate={handleActivateScene}
                 onCreateClick={() => setCreateSceneOpen(true)}
                 onContextMenu={handleSceneContextMenu}
-            />
+                onRecenter={handleRecenterAll}
+            /> : <PlayerTable key={"player:" + room.id} room={room}
+                player={player} mainPawn={myToken} onRecenter={handleRecenterMine} />}
 
-            <div style={styles.body}>
+            <div className="gm-table">
+                <Tablet key={room.id} player={player} mainPawn={myToken} room={room} />
+            </div>
+
+            <div style={styles.body} inert={player.tabletOpen}>
                 <main style={styles.main}>
                     {activeScene ? (
                         <SceneCanvas
@@ -625,7 +613,7 @@ function RoomPage(): React.JSX.Element {
                             tokens={tokens}
                             myUserId={myUserId}
                             isGm={isGm}
-                            onTokenHover={setHoveredTokenId}
+                            player={player.canvas}
                             onTokenMove={handleTokenMove}
                             onAssetDrop={handleAssetDrop}
                             onTokenContextMenu={handleTokenContextMenu}
@@ -646,7 +634,6 @@ function RoomPage(): React.JSX.Element {
                         </div>
                     )}
                 </main>
-                <SidePanel />
             </div>
 
             {tokenMenu &&
@@ -682,7 +669,6 @@ function RoomPage(): React.JSX.Element {
             )}
 
             <TokenStatusDialog key={room.id} />
-            {isGm && <AssetPanel roomId={room.id} />}
 
             {sceneMenu && (
                 <SceneContextMenu
@@ -727,36 +713,6 @@ const styles = {
         flexDirection: "column" as const,
         height: "100%",
     },
-    header: {
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        padding: "0.75rem 1.5rem",
-        borderBottom: "1px solid #2a2a2e",
-    },
-    roomName: {
-        fontSize: "1.125rem",
-        fontWeight: 500,
-    },
-    roomId: {
-        fontSize: "0.75rem",
-        color: "#888",
-        fontFamily: "monospace",
-    },
-    headerActions: {
-        display: "flex",
-        gap: "0.5rem",
-    },
-    headerButton: {
-        padding: "0.375rem 0.75rem",
-        background: "#2a2a2e",
-        border: "1px solid #3a3a3e",
-        borderRadius: "4px",
-        fontSize: "0.8125rem",
-        color: "#e8e8e8",
-        cursor: "pointer",
-        whiteSpace: "nowrap" as const,
-    },
     body: {
         flex: 1,
         display: "flex",
@@ -767,7 +723,7 @@ const styles = {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding: "5px",
+        padding: 0,
         overflow: "hidden" as const,
     },
     sceneWrapper: {

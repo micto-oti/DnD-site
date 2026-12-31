@@ -524,7 +524,7 @@ const styles = {
         padding: 0,
     },
     colorButtonActive: {
-        borderColor: "#fff",
+        border: "2px solid #fff",
     },
     toggleRow: {
         display: "flex",

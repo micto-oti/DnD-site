@@ -1,5 +1,3 @@
-import { Layer } from "react-konva";
-
 import { useDrawingStore } from "@/store/drawing.store.js";
 import { useUiStore } from "@/store/ui.store.js";
 import type { Drawing } from "@gm-table/shared";
@@ -29,7 +27,7 @@ function TextLayer({
     const texts = drawings.filter((d) => d.data.type === "text");
 
     return (
-        <Layer>
+        <>
             {texts.map((drawing) => (
                 <TextElement
                     key={drawing.id}
@@ -42,7 +40,7 @@ function TextLayer({
                     onContextMenu={onTextContextMenu}
                 />
             ))}
-        </Layer>
+        </>
     );
 }
 

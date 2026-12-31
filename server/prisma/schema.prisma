@@ -126,6 +126,10 @@ model Token {
   level      Int? @map("level")
   experience Int? @map("experience")
 
+  hiddenFields String[] @default([]) @map("hidden_fields")
+  faction     String? @db.VarChar(100)
+  factionRole String? @map("faction_role") @db.VarChar(100)
+
   statuses Json @default("[]")
 
   createdAt DateTime @default(now()) @map("created_at")

@@ -3,7 +3,6 @@ import { useMemo, useState } from "react";
 import { useAssetStore } from "@/store/asset.store.js";
 import type { Asset } from "@gm-table/shared";
 
-import StatusLibrary from "./StatusLibrary.js";
 
 import AssetFolders from "./AssetFolders.js";
 import AssetGrid from "./AssetGrid.js";
@@ -16,7 +15,6 @@ interface AssetPanelProps
 
 function AssetPanel({ roomId }: AssetPanelProps): React.JSX.Element
 {
-    const [assetType, setAssetType] = useState<"tokens" | "statuses">("tokens");
     const folders = useAssetStore((s) => s.folders);
     const assets = useAssetStore((s) => s.assets);
 
@@ -29,7 +27,7 @@ function AssetPanel({ roomId }: AssetPanelProps): React.JSX.Element
         [folders],
     );
 
-    const effectiveFolderId = activeFolderId ?? defaultFolder?.id ?? null;
+    const effectiveFolderId = folders.find(f => f.id === activeFolderId)?.id ?? defaultFolder?.id ?? null;
 
     const visibleAssets = useMemo(
         () => assets.filter((a) => a.folderId === effectiveFolderId),
@@ -55,12 +53,7 @@ function AssetPanel({ roomId }: AssetPanelProps): React.JSX.Element
     };
 
     return (
-        <div style={styles.panel}>
-            <nav className="asset-types" aria-label="Тип ассетов">
-                <button aria-pressed={assetType === "tokens"} onClick={() => setAssetType("tokens")}>Токены</button>
-                <button aria-pressed={assetType === "statuses"} onClick={() => setAssetType("statuses")}>Статусы</button>
-            </nav>
-            <div className="asset-panel-content" hidden={assetType !== "tokens"} style={assetType !== "tokens" ? { display: "none" } : undefined}>
+        <div className="asset-panel-content">
             <AssetFolders
                 folders={folders}
                 activeFolderId={effectiveFolderId}
@@ -83,9 +76,6 @@ function AssetPanel({ roomId }: AssetPanelProps): React.JSX.Element
                 </button>
             </div>
 
-            </div>
-            {assetType === "statuses" && <div className="asset-panel-content"><StatusLibrary key={roomId} roomId={roomId} /></div>}
-
             <AssetModal
                 open={modalOpen}
                 onClose={handleClose}
@@ -98,14 +88,6 @@ function AssetPanel({ roomId }: AssetPanelProps): React.JSX.Element
 }
 
 const styles = {
-    panel: {
-        display: "flex",
-        flexDirection: "row" as const,
-        height: "160px",
-        borderTop: "1px solid #2a2a2e",
-        background: "#1a1a1d",
-        flexShrink: 0,
-    },
     gridWrapper: {
         flex: 1,
         position: "relative" as const,
@@ -118,8 +100,8 @@ const styles = {
         width: "40px",
         height: "40px",
         borderRadius: "50%",
-        background: "#3a7bd5",
-        color: "#fff",
+        background: "var(--gm-accent)",
+        color: "var(--gm-bg)",
         fontSize: "1.5rem",
         lineHeight: 1,
         display: "flex",

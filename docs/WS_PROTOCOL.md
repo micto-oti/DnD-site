@@ -204,7 +204,13 @@ socket.emit("token:update", {
     tokenId: string;
     patch: UpdateTokenInput;
 });
-UpdateTokenInput — любые поля Token (кроме isMain, ownerId — они меняются иначе).
+Допустимые поля перечислены в `UpdateTokenInput`. Только ГМ может передавать `ownerId` и `hiddenFields`. Для статусов используется отдельный REST API.
+
+#### Видимость досье
+
+По умолчанию поля видны всем участникам. Список `hiddenFields` может содержать `hp`, `sp`, `level`, `experience`, `faction` и `factionRole`. Здоровье и SP скрываются вместе с максимумом. Участники, кроме владельца и ГМа, получают `null` в скрытых полях. Для таких токенов список настроек также исключается из ответа игроку.
+
+Это применяется к `GET /api/rooms/:roomId/tokens`, `room:state`, `token:updated` и `tokens:recentered`. Изменения через REST также вызывают штатные события комнаты. Подписывать клиента на дополнительный канал вручную не требуется.
 
 Сервер:
 
@@ -448,6 +454,9 @@ marker:expired (server → client, broadcast)
 typescript
 socket.on("marker:expired", ({ markerId }: { markerId: string }) => { ... });
 📦 Ассеты и папки
+
+Только ГМ получает содержимое библиотеки и её события. У игрока в `room:state` массивы `assets` и `assetFolders` пусты. Удаление игровой пешки по-прежнему отправляется всей комнате.
+
 folder:created, folder:updated, folder:deleted
 Эмитятся сервером из REST-роутов.
 
@@ -523,7 +532,7 @@ room:user-joined	socket.to	Себя не уведомляем
 room:user-left	socket.to	Себя не уведомляем
 member:online-changed	socket.to (при join) / socket.to (при leave)	Себя не уведомляем
 token:created	io.to	Всем, включая создателя (для синхронизации)
-token:updated	io.to	Всем
+token:updated	По получателю	Всем с учётом видимости досье
 token:deleted	io.to	Всем
 drawing:created	io.to	Всем
 scene:activated	io.to	Всем

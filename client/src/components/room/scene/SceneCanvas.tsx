@@ -4,6 +4,7 @@ import { Layer, Stage } from "react-konva";
 
 import {
     BASE_TOKEN_SIZE_PX,
+    DEFAULT_SCENE_BACKGROUND_COLOR,
     DEFAULT_SCENE_HEIGHT,
     DEFAULT_SCENE_WIDTH,
 } from "@gm-table/shared";
@@ -12,7 +13,8 @@ import type Konva from "konva";
 
 import BackgroundLayer from "./layers/BackgroundLayer.js";
 import TokenLayer from "./layers/TokenLayer.js";
-import Toolbar from "@/components/room/toolbar/Toolbar.js";
+import { visibleOnTable } from "../player/interaction.js";
+import type { PlayerInteraction } from "../player/usePlayerInteraction.js";
 import DrawingLayer from "./layers/DrawingLayer.js";
 import PreviewLayer from "./layers/PreviewLayer.js";
 import { useDrawing } from "@/hooks/useDrawing.js";
@@ -33,7 +35,7 @@ interface SceneCanvasProps
     myUserId: string | null;
     isGm: boolean;
     pingColor: string;
-    onTokenHover: (tokenId: string | null) => void;
+    player?: PlayerInteraction["canvas"];
     onTokenMove: (tokenId: string, xPercent: number, yPercent: number) => void;
     onAssetDrop: (assetId: string, xPercent: number, yPercent: number) => void;
     onTokenContextMenu: (tokenId: string, x: number, y: number) => void;
@@ -47,7 +49,7 @@ function SceneCanvas({
     myUserId,
     isGm,
     pingColor,
-    onTokenHover,
+    player,
     onTokenMove,
     onAssetDrop,
     onTokenContextMenu,
@@ -135,8 +137,7 @@ function SceneCanvas({
 
     const handleStageDblClick = (e: Konva.KonvaEventObject<MouseEvent>): void =>
     {
-        // Если активен инструмент — игнорируем (рисование)
-        // Но у нас `dblclick` не пересекается с рисованием (драг), проверять не обязательно
+        if (activeTool || player?.targeting || e.evt.button !== 0) return;
 
         const stage = e.target.getStage();
         const pointer = stage?.getPointerPosition();
@@ -184,7 +185,7 @@ function SceneCanvas({
     const findDropTarget = (clientX: number, clientY: number): TokenType | null => {
         const rect = containerRef.current?.getBoundingClientRect();
         if (!rect || scale <= 0) return null;
-        const visible = tokens.filter((t) => isGm || !t.ownerId || t.isOnline);
+        const visible = tokens.filter(t => visibleOnTable(t, isGm));
         const target = findTokenAtPoint(clientX - rect.left - offsetX, clientY - rect.top - offsetY, visible, scale);
         return target && (isGm || (myUserId !== null && target.ownerId === myUserId)) ? target : null;
     };
@@ -192,12 +193,16 @@ function SceneCanvas({
     return (
         <div
             ref={containerRef}
+            onMouseLeave={() => player?.hover(null)}
+            onClick={event => {
+                if (event.target === event.currentTarget) player?.click(null);
+            }}
             style={{
                 width: "100%",
                 height: "100%",
                 position: "relative",
                 overflow: "hidden",
-                background: "#83898b",
+                background: backgroundUrl ? "var(--gm-bg)" : DEFAULT_SCENE_BACKGROUND_COLOR,
             }}
             onDragOver={(e) =>
             {
@@ -270,7 +275,12 @@ function SceneCanvas({
                     onMouseDown={handleMouseDown}
                     onMouseMove={handleMouseMove}
                     onMouseUp={handleMouseUp}
-                    onClick={handleStageClick}
+                    onClick={event => {
+                        if (event.evt.button !== 0 || (isGm && event.evt.shiftKey && !activeTool)) return;
+                        if (activeTool) handleStageClick(event);
+                        else player?.click(null);
+                    }}
+                    onTap={() => player?.click(null)}
                     onDblClick={handleStageDblClick}
                     onContextMenu={handleContextMenu}
                 >
@@ -279,17 +289,10 @@ function SceneCanvas({
                         width={scaledWidth}
                         height={scaledHeight}
                     />
-                    <DrawingLayer 
-                        scale={scale} 
-                        myUserId={myUserId} 
-                        isGm={isGm} 
-                    />
-                    <TextLayer 
-                        scale={scale} 
-                        myUserId={myUserId} 
-                        isGm={isGm} 
-                        onTextContextMenu={onTextContextMenu}
-                    />
+                    <Layer>
+                        <DrawingLayer scale={scale} myUserId={myUserId} isGm={isGm} />
+                        <TextLayer scale={scale} myUserId={myUserId} isGm={isGm} onTextContextMenu={onTextContextMenu} />
+                    </Layer>
                     <PreviewLayer 
                         data={previewData} 
                         scale={scale} 
@@ -300,17 +303,14 @@ function SceneCanvas({
                         scale={scale}
                         myUserId={myUserId}
                         isGm={isGm}
-                        onHover={onTokenHover}
+                        player={player}
                         onMove={onTokenMove}
                         onContextMenu={onTokenContextMenu}
                     />
                     <MarkerLayer scale={scale} />
-                    <Layer />
-                    <Layer />
                 </Stage>
             )}
             {statusError && <div role="alert" style={{ position: "absolute", top: 8, left: 8, padding: 12, background: "#422", color: "white", zIndex: 20 }}>{statusError} <button onClick={() => setStatusError("")}>Закрыть</button></div>}
-            <Toolbar roomId={roomId} isGm={isGm} myUserId={myUserId} />
         </div>
     );
 }

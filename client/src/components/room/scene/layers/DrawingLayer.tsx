@@ -1,5 +1,3 @@
-import { Layer } from "react-konva";
-
 import { useDrawingStore } from "@/store/drawing.store.js";
 import { useUiStore } from "@/store/ui.store.js";
 import { getSocket } from "@/ws/socket.js";
@@ -47,7 +45,7 @@ function DrawingLayer({
     const normalDrawings = drawings.filter((d) => d.data.type !== "text");
 
     return (
-        <Layer>
+        <>
             {normalDrawings.map((drawing) => (
                 <Drawing
                     key={drawing.id}
@@ -58,7 +56,7 @@ function DrawingLayer({
                     onClick={() => handleDrawingClick(drawing)}
                 />
             ))}
-        </Layer>
+        </>
     );
 }
 

@@ -1,13 +1,22 @@
 import TokenStatusList from "@/components/room/assets/TokenStatusList.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { uploadFile } from "@/api/upload.js";
 import { getSocket } from "@/ws/socket.js";
-import { COLOR_PALETTE } from "@gm-table/shared";
+import { COLOR_PALETTE, DOSSIER_FIELDS, type DossierField } from "@gm-table/shared";
 import type { Token } from "@gm-table/shared";
 import ConfirmModal from "@/components/common/ConfirmModal.js";
 
 const API_URL = import.meta.env.VITE_API_URL;
+
+const fieldLabels: Record<DossierField, string> = {
+    faction: "Фракция", factionRole: "Статус во фракции", hp: "Здоровье",
+    sp: "SP", level: "Уровень", experience: "Опыт",
+};
+
+function visibility(token: Token) {
+    return DOSSIER_FIELDS.filter(field => token.hiddenFields?.includes(field)).join(",");
+}
 
 interface TokenDetailsProps
 {
@@ -19,6 +28,9 @@ interface TokenDetailsProps
 interface Draft
 {
     name: string;
+    hidden: string;
+    faction: string;
+    factionRole: string;
     color: string;
     imageUrl: string | null;
     hpCurrent: number | null;
@@ -34,6 +46,9 @@ function buildDraft(token: Token): Draft
 {
     return {
         name: token.name,
+        hidden: visibility(token),
+        faction: token.faction ?? "",
+        factionRole: token.factionRole ?? "",
         color: token.color,
         imageUrl: token.imageUrl,
         hpCurrent: token.hpCurrent,
@@ -57,12 +72,22 @@ function TokenDetails({ token, isGm, myUserId }: TokenDetailsProps): React.JSX.E
     const [error, setError] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
 
-    // Сбрасываем draft, если сменился токен или пришли обновления
-    useEffect(() =>
-    {
-        setDraft(buildDraft(token));
-        setError(null);
-    }, [token.id, token.updatedAt]);
+    // Keep unsaved fields when a move, effect or another participant updates this pawn.
+    const previous = useRef(token);
+    useEffect(() => {
+        const before = previous.current;
+        previous.current = token;
+        setDraft(current => {
+            const next = buildDraft(token);
+            if (before.id !== token.id || before.ownerId !== token.ownerId) return next;
+            const baseline = buildDraft(before);
+            for (const key of Object.keys(baseline) as (keyof Draft)[]) {
+                if (current[key] !== baseline[key]) Object.assign(next, { [key]: current[key] });
+            }
+            return next;
+        });
+        if (before.id !== token.id) setError(null);
+    }, [token]);
 
     const canEdit = isGm || (myUserId !== null && token.ownerId === myUserId);
 
@@ -74,6 +99,11 @@ function TokenDetails({ token, isGm, myUserId }: TokenDetailsProps): React.JSX.E
 
         const patch: Record<string, unknown> = {};
 
+        if (isGm && draft.hidden !== visibility(token)) {
+            patch.hiddenFields = DOSSIER_FIELDS.filter(field => draft.hidden.split(",").includes(field));
+        }
+        if (draft.faction !== (token.faction ?? "")) patch.faction = draft.faction.trim() || null;
+        if (draft.factionRole !== (token.factionRole ?? "")) patch.factionRole = draft.factionRole.trim() || null;
         if (draft.name !== token.name) patch.name = draft.name;
         if (draft.color !== token.color) patch.color = draft.color;
         if (draft.imageUrl !== token.imageUrl) patch.imageUrl = draft.imageUrl;
@@ -155,6 +185,31 @@ function TokenDetails({ token, isGm, myUserId }: TokenDetailsProps): React.JSX.E
                         style={styles.input}
                     />
                 </Field>
+
+                {(["faction", "factionRole"] as const).map(key => {
+                    const label = key === "faction" ? "Фракция" : "Статус во фракции";
+                    return <Field label={label} key={key}>
+                        <input aria-label={label} maxLength={100} disabled={!canEdit} value={draft[key]}
+                            onChange={event => {
+                                const value = event.currentTarget.value;
+                                setDraft(current => ({ ...current, [key]: value }));
+                            }} style={styles.input} />
+                    </Field>;
+                })}
+
+                {isGm && <fieldset className="pawn-privacy">
+                    <legend>Скрыть от других игроков</legend>
+                    {DOSSIER_FIELDS.map(field => <label key={field}>
+                        <input type="checkbox" checked={draft.hidden.split(",").includes(field)} onChange={event => {
+                            const checked = event.currentTarget.checked;
+                            setDraft(current => ({
+                                ...current,
+                                hidden: DOSSIER_FIELDS.filter(key => key === field ? checked : current.hidden.split(",").includes(key)).join(","),
+                            }));
+                        }} />
+                        {fieldLabels[field]}
+                    </label>)}
+                </fieldset>}
 
                 {/* Цвет */}
                 {canEdit && (
@@ -456,6 +511,9 @@ function isDirty(draft: Draft, token: Token): boolean
 {
     return (
         draft.name !== token.name ||
+        draft.hidden !== visibility(token) ||
+        draft.faction !== (token.faction ?? "") ||
+        draft.factionRole !== (token.factionRole ?? "") ||
         draft.color !== token.color ||
         draft.imageUrl !== token.imageUrl ||
         draft.hpCurrent !== token.hpCurrent ||
@@ -544,7 +602,7 @@ const styles = {
         padding: 0,
     },
     colorButtonActive: {
-        borderColor: "#fff",
+        border: "2px solid #fff",
     },
     imageRow: {
         display: "flex",

@@ -1,3 +1,4 @@
+import { emitToken } from "@/ws/token-visibility.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
@@ -173,7 +174,7 @@ export async function registerRoomRoutes(app: FastifyInstance): Promise<void>
             app.io.to(channel).emit("room:user-left", { userId, membershipRemoved: true });
             for (const token of tokens)
             {
-                app.io.to(channel).emit("token:updated", { token: toTokenDto(token) });
+                emitToken(app.io, toTokenDto(token));
             }
 
             return reply.send({ ok: true });

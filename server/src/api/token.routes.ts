@@ -1,3 +1,5 @@
+import { DOSSIER_FIELDS } from "@gm-table/shared";
+import { emitToken, visibleToken } from "@/ws/token-visibility.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
@@ -12,6 +14,8 @@ import {
 } from "@/services/token.service.js";
 
 const createTokenSchema = z.object({
+    faction: z.string().trim().max(100).nullable().optional(),
+    factionRole: z.string().trim().max(100).nullable().optional(),
     name: z.string().min(1).max(50),
     imageUrl: z.string().optional(),
     x: z.number().min(0).max(100).optional(),
@@ -29,6 +33,9 @@ const createTokenSchema = z.object({
 });
 
 const updateTokenSchema = z.object({
+    hiddenFields: z.array(z.enum(DOSSIER_FIELDS)).max(DOSSIER_FIELDS.length).optional(),
+    faction: z.string().trim().max(100).nullable().optional(),
+    factionRole: z.string().trim().max(100).nullable().optional(),
     name: z.string().min(1).max(50).optional(),
     imageUrl: z.string().nullable().optional(),
     x: z.number().min(0).max(100).optional(),
@@ -96,7 +103,8 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
 
             const tokens = await getTokensByRoom(roomId);
 
-            return reply.send(tokens);
+            const gm = await ensureGm(userId, roomId);
+            return reply.send(tokens.map(token => visibleToken(token, userId, gm)));
         },
     );
 
@@ -175,6 +183,7 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
 
             const token = await createToken(roomId, input);
 
+            emitToken(app.io, token, "token:created");
             return reply.code(201).send(token);
         },
     );
@@ -207,7 +216,7 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
             const isGm = await ensureGm(userId, token.roomId);
             const isOwner = token.ownerId === userId;
 
-            if (!isGm && !isOwner)
+            if (!isGm && (!isOwner || !(await ensureMember(userId, token.roomId))))
             {
                 return reply.code(403).send({
                     error: "FORBIDDEN",
@@ -227,8 +236,12 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
 
             try
             {
-                const updated = await updateToken(token.id, parsed.data);
+                if (!isGm && (parsed.data.hiddenFields !== undefined || parsed.data.ownerId !== undefined)) {
+                    return reply.code(403).send({ error: "FORBIDDEN", message: "Только ГМ может менять владельца и видимость полей" });
+                }
+                const updated = await updateToken(token.id, parsed.data, isGm);
 
+                emitToken(app.io, updated);
                 return reply.send(updated);
             }
             catch (err)
@@ -271,7 +284,7 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
             const isGm = await ensureGm(userId, token.roomId);
             const isOwner = token.ownerId === userId;
 
-            if (!isGm && !isOwner)
+            if (!isGm && (!isOwner || !(await ensureMember(userId, token.roomId))))
             {
                 return reply.code(403).send({
                     error: "FORBIDDEN",
@@ -290,7 +303,7 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
             }
 
             const updated = await updateToken(token.id, parsed.data);
-
+            app.io.to(`room:${token.roomId}`).emit("token:moved", { tokenId: token.id, x: updated.x, y: updated.y });
             return reply.send(updated);
         },
     );
@@ -340,6 +353,7 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
             try
             {
                 await deleteToken(token.id);
+                app.io.to(`room:${token.roomId}`).emit("token:deleted", { tokenId: token.id });
 
                 return reply.send({ ok: true });
             }

@@ -192,7 +192,7 @@ const styles = {
         padding: 0,
     },
     colorButtonActive: {
-        borderColor: "#fff",
+        border: "2px solid #fff",
         boxShadow: "0 0 0 2px #3a7bd5",
     },
     file: {

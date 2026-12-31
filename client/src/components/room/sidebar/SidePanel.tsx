@@ -9,12 +9,12 @@ type Tab = "objects" | "members";
  * Доп. панель справа.
  * Две вкладки: «Объекты» (токены) и «Участники».
  */
-function SidePanel(): React.JSX.Element
+function SidePanel({ embedded = false }: { embedded?: boolean }): React.JSX.Element
 {
     const [tab, setTab] = useState<Tab>("objects");
 
     return (
-        <aside style={styles.panel}>
+        <aside style={embedded ? { ...styles.panel, width: "100%", border: 0, background: "transparent" } : styles.panel}>
             <div style={styles.tabs}>
                 <button
                     onClick={() => setTab("objects")}

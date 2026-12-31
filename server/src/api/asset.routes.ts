@@ -1,3 +1,4 @@
+import { gmChannel } from "@/ws/token-visibility.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
@@ -134,7 +135,7 @@ export async function registerAssetRoutes(app: FastifyInstance): Promise<void>
 
             const folder = await createFolder(roomId, parsed.data);
 
-            app.io.to(`room:${roomId}`).emit("folder:created", { folder });
+            app.io.to(gmChannel(roomId)).emit("folder:created", { folder });
 
             return reply.code(201).send(folder);
         },
@@ -184,7 +185,7 @@ export async function registerAssetRoutes(app: FastifyInstance): Promise<void>
             {
                 const updated = await updateFolder(folder.id, parsed.data);
 
-                app.io.to(`room:${folder.roomId}`).emit("folder:updated", { folder: updated });
+                app.io.to(gmChannel(folder.roomId)).emit("folder:updated", { folder: updated });
 
                 return reply.send(updated);
             }
@@ -237,7 +238,7 @@ export async function registerAssetRoutes(app: FastifyInstance): Promise<void>
             {
                 await deleteFolder(folder.id);
 
-                app.io.to(`room:${folder.roomId}`).emit("folder:deleted", { folderId: folder.id });
+                app.io.to(gmChannel(folder.roomId)).emit("folder:deleted", { folderId: folder.id });
 
                 return reply.send({ ok: true });
             }
@@ -314,7 +315,7 @@ export async function registerAssetRoutes(app: FastifyInstance): Promise<void>
 
             const asset = await createAsset(roomId, userId, parsed.data);
 
-            app.io.to(`room:${roomId}`).emit("asset:created", { asset });
+            app.io.to(gmChannel(roomId)).emit("asset:created", { asset });
 
             return reply.code(201).send(asset);
         },
@@ -364,7 +365,7 @@ export async function registerAssetRoutes(app: FastifyInstance): Promise<void>
             {
                 const updated = await updateAsset(asset.id, parsed.data);
 
-                app.io.to(`room:${asset.roomId}`).emit("asset:updated", { asset: updated });
+                app.io.to(gmChannel(asset.roomId)).emit("asset:updated", { asset: updated });
 
                 return reply.send(updated);
             }
@@ -424,7 +425,7 @@ export async function registerAssetRoutes(app: FastifyInstance): Promise<void>
                     app.io.to(`room:${asset.roomId}`).emit("token:deleted", { tokenId });
                 }
 
-                app.io.to(`room:${asset.roomId}`).emit("asset:deleted", { assetId: asset.id });
+                app.io.to(gmChannel(asset.roomId)).emit("asset:deleted", { assetId: asset.id });
 
                 return reply.send({ ok: true });
             }

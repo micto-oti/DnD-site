@@ -38,7 +38,12 @@ function BackgroundLayer({
         img.onload = () => setImage(img);
         img.onerror = () => setImage(null);
 
+        setImage(null);
         img.src = imageUrl;
+        return () => {
+            img.onload = null;
+            img.onerror = null;
+        };
     }, [imageUrl]);
 
     return (

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { StatusDefinition } from "@gm-table/shared";
 import { createStatus, updateStatus } from "@/api/statuses.js";
+import { applyTokenStatus } from "@/api/token-statuses.js";
 import Modal from "@/components/common/Modal.js";
 import { useRoomStore, upsertRoomStatus } from "@/store/room.store.js";
 import "./StatusLibrary.css";
@@ -42,14 +43,41 @@ export default function StatusLibrary({ roomId }: { roomId: string }): React.JSX
     const statuses = useRoomStore((state) => state.statuses);
     const [query, setQuery] = useState("");
     const [editor, setEditor] = useState<{ status: StatusDefinition | null } | null>(null);
+    const tokens = useRoomStore(state => state.tokens);
+    const [targeting, setTargeting] = useState<StatusDefinition | null>(null);
+    const [applying, setApplying] = useState(false);
+    const [error, setError] = useState("");
+
+    if (targeting) return <section className="table-targets" aria-label="Выбор цели">
+        <button disabled={applying} onClick={() => { setError(""); setTargeting(null); }}>← {targeting.name}</button>
+        {tokens.map(token => {
+            const effect = token.statuses.find(item => item.id === targeting.id);
+            return <button key={token.id} disabled={applying} onClick={() => {
+                setApplying(true);
+                setError("");
+                void applyTokenStatus(token.id, targeting.id)
+                    .then(() => setTargeting(null))
+                    .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Не удалось применить эффект"))
+                    .finally(() => setApplying(false));
+            }}>
+                {token.name}
+                {effect && <small> · Сила {effect.stacks}{effect.count !== null && " · Счётчик " + effect.count}</small>}
+            </button>;
+        })}
+        {!tokens.length && <p>На столе нет пешек</p>}
+        {error && <p role="alert">{error}</p>}
+    </section>;
+
     const visible = statuses.filter((status) => status.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
     return <section className="status-library" aria-label="Библиотека эффектов">
         <div className="status-library__toolbar"><input aria-label="Поиск эффектов" placeholder="Найти эффект…" value={query} onChange={(e) => setQuery(e.target.value)} /><button onClick={() => setEditor({ status: null })}>+ Эффект</button></div>
         <div className="status-library__items">
-            {visible.map((status) => <button draggable onDragStart={(e) => { e.dataTransfer.setData("application/x-status-id", status.id); e.dataTransfer.effectAllowed = "copy"; }} className="status-library__item" key={status.id} title={`Редактировать: ${status.name}`} onClick={() => setEditor({ status })}>
+            {visible.map((status) => <div key={status.id} className="table-effect"><button draggable onDragStart={(e) => { e.dataTransfer.setData("application/x-status-id", status.id); e.dataTransfer.effectAllowed = "copy"; }} className="status-library__item" title="Выбрать цель" onClick={() => setTargeting(status)}>
                 <span className="status-library__icon" style={{ borderColor: status.color }}>{status.icon}</span><span>{status.name}</span>
                 <small>{status.hasCount ? "Сила · счётчик" : "Сила"}</small>
-            </button>)}
+            </button>
+                <button aria-label={"Редактировать " + status.name} onClick={() => setEditor({ status })}>•••</button>
+            </div>)}
             {visible.length === 0 && <p>{query ? "Эффекты не найдены" : "В библиотеке пока нет эффектов"}</p>}
         </div>
         {editor && <StatusEditor roomId={roomId} status={editor.status} onClose={() => setEditor(null)} />}

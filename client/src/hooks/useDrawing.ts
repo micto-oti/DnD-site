@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type Konva from "konva";
 
 import { getSocket } from "@/ws/socket.js";
@@ -49,6 +49,13 @@ export function useDrawing(
 
     const freehandRef = useRef<DrawingPoint[]>([]);
 
+    useEffect(() => {
+        freehandRef.current = [];
+        setState(previous => previous.isDrawing ? {
+            isDrawing: false, startPoint: null, currentPoint: null, freehandPoints: [], previewData: null,
+        } : previous);
+    }, [activeTool, roomId]);
+
     /**
      * Конвертировать экранную точку в проценты от сцены.
      */
@@ -82,7 +89,7 @@ export function useDrawing(
     const handleMouseDown = useCallback(
         (e: Konva.KonvaEventObject<MouseEvent>): void =>
         {
-            if (!activeTool || activeTool === "eraser" || activeTool === "text")
+            if (e.evt.button !== 0 || !activeTool || activeTool === "eraser" || activeTool === "text")
             {
                 return;
             }

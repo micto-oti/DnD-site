@@ -1,3 +1,4 @@
+import { emitToken, emitRecentered, gmChannel, visibleToken } from "../token-visibility.js";
 import type { Socket, Server } from "socket.io";
 
 import type {
@@ -106,6 +107,8 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
                 return;
             }
 
+            const isGm = await ensureGm(userId, roomId);
+            if (isGm) await socket.join(gmChannel(roomId));
             await socket.join(`room:${roomId}`);
 
             const onlineTokens = await setUserOnline(roomId, userId, true);
@@ -118,7 +121,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
             // Broadcast обновлённые токены
             for (const token of onlineTokens)
             {
-                io.to(`room:${roomId}`).emit("token:updated", { token });
+                emitToken(io, token);
             }            
 
             const [scenes, tokens, statuses, assets, assetFolders, messages, roomState] =
@@ -144,7 +147,6 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
                 .map((m) => m.userId);
 
             // Проверяем, нужен ли игроку главный токен
-            const isGm = await ensureGm(userId, roomId);
             const mainToken = await findMainToken(roomId, userId);
             const needsMainToken = !isGm && mainToken === null;
 
@@ -171,7 +173,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
                     orderIndex: s.orderIndex,
                     createdAt: s.createdAt.toISOString(),
                 })),
-                tokens: tokens.map(toTokenDto),
+                tokens: tokens.map(token => visibleToken(toTokenDto(token), userId, isGm)),
                 drawings: getDrawingsByRoom(roomId),
                 markers: getMarkersByRoom(roomId),
                 statuses: statuses.map((s) => ({
@@ -186,7 +188,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
                     isDefault: s.isDefault,
                     createdAt: s.createdAt.toISOString(),
                 })),
-                assets: assets.map((a) => ({
+                assets: (isGm ? assets : []).map((a) => ({
                     id: a.id,
                     roomId: a.roomId,
                     folderId: a.folderId,
@@ -204,7 +206,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
                     createdBy: a.createdBy,
                     createdAt: a.createdAt.toISOString(),
                 })),
-                assetFolders: assetFolders.map((f) => ({
+                assetFolders: (isGm ? assetFolders : []).map((f) => ({
                     id: f.id,
                     roomId: f.roomId,
                     name: f.name,
@@ -272,12 +274,13 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
 
                 for (const token of offlineTokens)
                 {
-                    socket.to(room).emit("token:updated", { token });
+                    emitToken(io, token);
                 }
 
                 socket.to(room).emit("room:user-left", { userId });
 
                 void socket.leave(room);
+                void socket.leave(gmChannel(roomId));
             }
         }
     });
@@ -357,7 +360,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
                 payload.isMain === true &&
                 (payload.ownerId === userId || payload.ownerId === undefined);
 
-            if (!isOwnMain)
+            if (!isOwnMain || payload.assetId)
             {
                 socket.emit("error", {
                     code: "FORBIDDEN",
@@ -389,7 +392,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
 
             const token = await createToken(roomId, input);
 
-            io.to(`room:${roomId}`).emit("token:created", { token });
+            emitToken(io, token, "token:created");
         }
         catch (err)
         {
@@ -425,7 +428,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
         const isGm = await ensureGm(userId, token.roomId);
         const isOwner = token.ownerId === userId;
 
-        if (!isGm && !isOwner)
+        if (!isGm && (!isOwner || !(await ensureMember(userId, token.roomId))))
         {
             socket.emit("error", {
                 code: "FORBIDDEN",
@@ -437,9 +440,13 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
 
         try
         {
-            const updated = await updateToken(tokenId, patch);
+            if (!isGm && (patch.hiddenFields !== undefined || patch.ownerId !== undefined)) {
+                socket.emit("error", { code: "FORBIDDEN", message: "Только ГМ может менять владельца и видимость полей" });
+                return;
+            }
+            const updated = await updateToken(tokenId, patch, isGm);
 
-            io.to(`room:${token.roomId}`).emit("token:updated", { token: updated });
+            emitToken(io, updated);
         }
         catch (err)
         {
@@ -475,7 +482,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
         const isGm = await ensureGm(userId, token.roomId);
         const isOwner = token.ownerId === userId;
 
-        if (!isGm && !isOwner)
+        if (!isGm && (!isOwner || !(await ensureMember(userId, token.roomId))))
         {
             socket.emit("error", {
                 code: "FORBIDDEN",
@@ -567,7 +574,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
 
         const tokens = await recenterAllTokens(roomId);
 
-        io.to(`room:${roomId}`).emit("tokens:recentered", { tokens });
+        emitRecentered(io, roomId, tokens);
     });
 
     socket.on("tokens:recenter-mine", async ({ roomId }) =>
@@ -587,7 +594,7 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
         const tokens = await recenterUserTokens(roomId, userId);
 
         // Broadcast себе и всем — чтобы все видели перемещение
-        io.to(`room:${roomId}`).emit("tokens:recentered", { tokens });
+        emitRecentered(io, roomId, tokens);
     });
 
     // ============================================================

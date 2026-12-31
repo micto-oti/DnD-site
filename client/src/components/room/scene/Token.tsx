@@ -1,3 +1,5 @@
+import { visibleOnTable } from "../player/interaction.js";
+import type { PlayerInteraction } from "../player/usePlayerInteraction.js";
 import { useRoomStore } from "@/store/room.store.js";
 import { useTokenStatusUi } from "@/store/token-status-ui.store.js";
 import { useEffect, useState } from "react";
@@ -20,7 +22,7 @@ interface TokenProps
     scale: number;
     isOwn: boolean;
     isGm: boolean;
-    onHover: (tokenId: string | null) => void;
+    player?: PlayerInteraction["canvas"];
     onMove: (tokenId: string, xPercent: number, yPercent: number) => void;
     onContextMenu: (tokenId: string, x: number, y: number) => void;
 }
@@ -36,7 +38,7 @@ function Token({
     scale,
     isOwn,
     isGm,
-    onHover,
+    player,
     onMove,
     onContextMenu,
 }: TokenProps): React.JSX.Element | null
@@ -60,7 +62,9 @@ function Token({
         img.onload = () => setAvatarImage(img);
         img.onerror = () => setAvatarImage(null);
 
+        setAvatarImage(null);
         img.src = `${API_URL}${token.imageUrl}`;
+        return () => { img.onload = null; img.onerror = null; };
     }, [token.imageUrl]);
 
     // Размеры в пикселях
@@ -80,11 +84,11 @@ function Token({
     const activeTool = useUiStore((s) => s.activeTool);
     const definitions = useRoomStore((state) => state.statuses);
     const openStatus = useTokenStatusUi((state) => state.open);
-    const canDrag = (isOwn || isGm) && activeTool === null;
+    const canDrag = (isOwn || isGm) && activeTool === null && !player?.targeting;
     
 
     // Токен игрока, который оффлайн — не показываем
-    if (token.ownerId && !token.isOnline && !isGm)
+    if (!visibleOnTable(token, isGm))
     {
         return null;
     }
@@ -110,14 +114,34 @@ function Token({
                 };
             }}
 
-            onMouseEnter={() => onHover(token.id)}
-            onMouseLeave={() => onHover(null)}
+            onMouseEnter={() => player?.hover(token.id)}
+            onMouseLeave={() => player?.hover(null)}
+            onClick={event => {
+                if (!player || activeTool || event.evt.button !== 0 || (isGm && event.evt.shiftKey)) return;
+                event.cancelBubble = true;
+                player.click(token.id);
+            }}
+            onDblClick={event => {
+                if (!player || activeTool || event.evt.button !== 0 || (isGm && event.evt.shiftKey)) return;
+                event.cancelBubble = true;
+                player.click(token.id, true);
+            }}
+            onTap={event => {
+                if (!player || activeTool) return;
+                event.cancelBubble = true;
+                player.click(token.id);
+            }}
+            onDblTap={event => {
+                if (!player || activeTool) return;
+                event.cancelBubble = true;
+                player.click(token.id, true);
+            }}
             onContextMenu={(e) =>
             {
                 e.evt.preventDefault();
 
                 // Если активен инструмент — не открываем меню токена
-                if (activeTool !== null)
+                if (activeTool !== null || player?.targeting)
                 {
                     return;
                 }
@@ -129,6 +153,7 @@ function Token({
             
             onDragStart={() =>
             {
+                player?.drag(true);
                 // Курсор "grabbing" во время перетаскивания
                 if (typeof document !== "undefined")
                 {
@@ -143,6 +168,7 @@ function Token({
                     document.body.style.cursor = "default";
                 }
 
+                player?.drag(false);
                 const node = e.target;
                 const newX = node.x();
                 const newY = node.y();
@@ -166,6 +192,7 @@ function Token({
                 onMove(token.id, clampedX, clampedY);
             }}
         >
+            {player?.selectedId === token.id && <Circle radius={radius + 7 * scale} stroke="#8dc9ff" strokeWidth={3} listening={false} />}
             {statusHighlight && <Circle radius={radius + 6} stroke="#83e9ff" strokeWidth={3} listening={false} />}
             {/* Цветной кружок */}
             <Circle radius={radius} fill={token.color} />
@@ -235,7 +262,7 @@ function Token({
                     onMouseDown={(e) => { e.cancelBubble = true; }} onTouchStart={(e) => { e.cancelBubble = true; }}
                     onClick={(e) => { e.cancelBubble = true; openStatus(token.id, effect.id); }}
                     onTap={(e) => { e.cancelBubble = true; openStatus(token.id, effect.id); }}
-                    onDblClick={(e) => { e.cancelBubble = true; }}
+                    onDblClick={(e) => { e.cancelBubble = true; }} onDblTap={(e) => { e.cancelBubble = true; }}
                     onMouseEnter={(e) => { const element = e.target.getStage()?.container(); if (element) { element.title = label; element.style.cursor = "pointer"; } }}
                     onMouseLeave={(e) => { const element = e.target.getStage()?.container(); if (element) { element.title = ""; element.style.cursor = "default"; } }}>
                     <Circle radius={chipSize / 2} fill="#23232b" stroke={definition?.color ?? "#aaa"} strokeWidth={2} />

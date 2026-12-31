@@ -54,6 +54,8 @@ export interface ClientToServerEvents
     // --- Токен ---
     "token:create": (payload: {
         roomId: string;
+        faction?: string | null;
+        factionRole?: string | null;
         name?: string;              // ← опционально
         assetId?: string;           // ← добавить
         imageUrl?: string;

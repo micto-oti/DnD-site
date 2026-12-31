@@ -1,3 +1,4 @@
+import type { PlayerInteraction } from "../../player/usePlayerInteraction.js";
 import { Layer } from "react-konva";
 
 import type { Token as TokenType } from "@gm-table/shared";
@@ -11,7 +12,7 @@ interface TokenLayerProps
     scale: number;
     myUserId: string | null;
     isGm: boolean;
-    onHover: (tokenId: string | null) => void;
+    player?: PlayerInteraction["canvas"];
     onMove: (tokenId: string, xPercent: number, yPercent: number) => void;
     onContextMenu: (tokenId: string, x: number, y: number) => void;
 }
@@ -22,7 +23,7 @@ function TokenLayer({
     scale,
     myUserId,
     isGm,
-    onHover,
+    player,
     onMove,
     onContextMenu,
 }: TokenLayerProps): React.JSX.Element
@@ -37,7 +38,7 @@ function TokenLayer({
                     scale={scale}
                     isOwn={myUserId !== null && token.ownerId === myUserId}
                     isGm={isGm}
-                    onHover={onHover}
+                    player={player}
                     onMove={onMove}
                     onContextMenu={onContextMenu}
                 />

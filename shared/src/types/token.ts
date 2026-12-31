@@ -1,3 +1,6 @@
+export const DOSSIER_FIELDS = ["faction", "factionRole", "hp", "sp", "level", "experience"] as const;
+export type DossierField = typeof DOSSIER_FIELDS[number];
+
 /**
  * Статус, наложенный на токен.
  * Хранится как массив в поле `statuses` токена.
@@ -22,6 +25,9 @@ export interface Token
     roomId: string;
     assetId: string | null;
     name: string;
+    hiddenFields?: DossierField[];
+    faction: string | null;
+    factionRole: string | null;
     imageUrl: string | null;
     x: number;                          // проценты от ширины сцены (0–100)
     y: number;                          // проценты от высоты сцены (0–100)
@@ -46,6 +52,8 @@ export interface Token
  */
 export interface CreateTokenInput
 {
+    faction?: string | null;
+    factionRole?: string | null;
     name?: string;             // опционально, если есть assetId
     assetId?: string;
     imageUrl?: string;
@@ -69,6 +77,9 @@ export interface CreateTokenInput
  */
 export interface UpdateTokenInput
 {
+    hiddenFields?: DossierField[];
+    faction?: string | null;
+    factionRole?: string | null;
     name?: string;
     imageUrl?: string | null;
     x?: number;

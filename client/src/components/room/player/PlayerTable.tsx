@@ -20,9 +20,10 @@ interface Props {
     player: PlayerInteraction;
     mainPawn?: Token;
     onRecenter: () => void;
+    onCreateCharacter?: () => void;
 }
 
-export default function PlayerTable({ room, player, mainPawn, onRecenter }: Props) {
+export default function PlayerTable({ room, player, mainPawn, onRecenter, onCreateCharacter }: Props) {
     const navigate = useNavigate();
     const [menu, setMenu] = useState<"audio" | "room" | "members" | null>(null);
     const category = useUiStore(state => state.activeCategory);
@@ -49,7 +50,7 @@ export default function PlayerTable({ room, player, mainPawn, onRecenter }: Prop
     }, [menu, category, active, player]);
 
     return <div className="gm-table player-table">
-        <div className="table-left">
+        {!onCreateCharacter && <div className="table-left">
             <div className="glass table-pen">
                 <MarkupButtons disabled={pending} />
             </div>
@@ -57,14 +58,16 @@ export default function PlayerTable({ room, player, mainPawn, onRecenter }: Prop
                 <ToolSettings category={category} embedded />
                 <ClearDrawingsButton roomId={room.id} isGm={false} myUserId={player.userId} />
             </div>}
-        </div>
+        </div>}
         <div className="table-actions table-popup-host" ref={actions}>
             <TableAudio expanded={menu === "audio"} toggle={() => setMenu(menu === "audio" ? null : "audio")} />
             <button className="glass" aria-label="Меню комнаты" aria-expanded={menu === "room"}
                 onClick={() => setMenu(menu === "room" ? null : "room")}><TableIcon name="more" /></button>
             {menu === "room" && <div className="glass table-pop table-room-menu">
                 <strong>{room.name} · {room.shortId}</strong>
-                <button onClick={() => setMenu("members")}>Объекты и участники</button>
+                {onCreateCharacter
+                    ? <button onClick={() => { setMenu(null); onCreateCharacter(); }}>Создать персонажа</button>
+                    : <button onClick={() => setMenu("members")}>Объекты и участники</button>}
                 {mainPawn && <button onClick={() => { onRecenter(); setMenu(null); }}>Вернуть мой токен</button>}
                 <button onClick={() => void navigate("/lobby")}>Выйти в лобби</button>
             </div>}

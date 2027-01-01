@@ -1,229 +1,141 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { COLOR_PALETTE, type CreateTokenInput, type LibraryCharacter } from "@gm-table/shared";
+
+import { initialValues, libraryValues, parseValues, standardFields } from "./characterFields.js";
+import CharacterLibrary from "./CharacterLibrary.js";
 
 import { uploadFile } from "@/api/upload.js";
+import Button from "@/components/common/Button.js";
+import Input from "@/components/common/Input.js";
 import Modal from "@/components/common/Modal.js";
-import { COLOR_PALETTE } from "@gm-table/shared";
+import "./CreateCharacterModal.css";
 
-interface CreateCharacterModalProps
-{
+interface Props {
     open: boolean;
     onClose: () => void;
-    onCreate: (data: {
-        name: string;
-        color: string;
-        imageUrl?: string;
-        hpCurrent: number;
-        hpMax: number;
-        spCurrent: number;
-        spMax: number;
-        level: number;
-        experience: number;
-    }) => Promise<void>;
+    onCreate: (data: CreateTokenInput) => Promise<void>;
 }
 
-/**
- * Модалка создания главного токена игрока.
- * Открывается при первом входе в комнату.
- */
-function CreateCharacterModal({
-    open,
-    onClose,
-    onCreate,
-}: CreateCharacterModalProps): React.JSX.Element
-{
+export default function CreateCharacterModal({ open, onClose, onCreate }: Props) {
+    const [libraryOpen, setLibraryOpen] = useState(false);
+    const [source, setSource] = useState<LibraryCharacter>();
     const [name, setName] = useState("");
-    const [color, setColor] = useState(() => pickRandomColor());
-    const [file, setFile] = useState<File | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [faction, setFaction] = useState("");
+    const [color, setColor] = useState<string>(() => COLOR_PALETTE[Math.floor(Math.random() * COLOR_PALETTE.length)] ?? "#3498db");
+    const [file, setFile] = useState<File>();
+    const [portrait, setPortrait] = useState("");
+    const [values, setValues] = useState(initialValues);
+    const [field, setField] = useState<typeof standardFields[number]>(standardFields[1]);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
 
-    const handleSubmit = async (e: React.FormEvent): Promise<void> =>
-    {
-        e.preventDefault();
-        setError(null);
-        setLoading(true);
+    const [scratch, setScratch] = useState<{ name: string; faction: string; color: string; file?: File; values: typeof values }>();
 
-        try
-        {
-            let imageUrl: string | undefined;
+    function choose(entry: LibraryCharacter) {
+        if (!source) setScratch({ name, faction, color, file, values });
+        setSource(entry);
+        setName(entry.name);
+        setFaction(entry.faction ?? "");
+        setColor(entry.color);
+        setFile(undefined);
+        setValues(libraryValues(entry));
+        setLibraryOpen(false);
+        setError("");
+    }
 
-            if (file)
-            {
-                const { url } = await uploadFile(file);
+    function restore() {
+        if (!scratch) return;
+        setSource(undefined);
+        setName(scratch.name);
+        setFaction(scratch.faction);
+        setColor(scratch.color);
+        setFile(scratch.file);
+        setValues(scratch.values);
+        setError("");
+    }
 
-                imageUrl = url;
-            }
-
-            await onCreate({
-                name,
-                color,
-                imageUrl,
-                hpCurrent: 10,
-                hpMax: 10,
-                spCurrent: 45,
-                spMax: 45,
-                level: 1,
-                experience: 0,
-            });
-
-            // Сброс формы
-            setName("");
-            setFile(null);
-            setColor(pickRandomColor());
+    useEffect(() => {
+        if (!file) {
+            setPortrait(source?.imageUrl ? (import.meta.env.VITE_API_URL ?? "") + source.imageUrl : "");
+            return;
         }
-        catch (err)
-        {
-            setError(err instanceof Error ? err.message : "Ошибка");
-        }
-        finally
-        {
-            setLoading(false);
-        }
-    };
+        const url = URL.createObjectURL(file);
+        setPortrait(url);
+        return () => URL.revokeObjectURL(url);
+    }, [file, source]);
 
-    return (
-        <Modal open={open} onClose={onClose} title="Создать персонажа">
-            <form onSubmit={handleSubmit} style={styles.form}>
-                <label style={styles.label}>
-                    Имя персонажа
-                    <input
-                        type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        required
-                        maxLength={50}
-                        disabled={loading}
-                        style={styles.input}
-                        placeholder="Например, Торак"
-                    />
-                </label>
+    async function submit(event: React.FormEvent) {
+        event.preventDefault();
+        if (busy) return;
+        setError("");
+        setBusy(true);
+        try {
+            if (!name.trim()) throw new Error("Укажите имя персонажа");
+            const properties = parseValues(values);
+            const imageUrl = file ? (await uploadFile(file)).url : source?.imageUrl ?? undefined;
+            await onCreate({ name: name.trim(), faction: faction.trim() || null, color, imageUrl,
+                factionRole: source?.factionRole, size: source?.size, ...properties });
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "Не удалось создать персонажа");
+        } finally {
+            setBusy(false);
+        }
+    }
 
-                <label style={styles.label}>
-                    Цвет токена
-                    <div style={styles.palette}>
-                        {COLOR_PALETTE.map((c) => (
-                            <button
-                                key={c}
-                                type="button"
-                                onClick={() => setColor(c)}
-                                style={{
-                                    ...styles.colorButton,
-                                    background: c,
-                                    ...(color === c ? styles.colorButtonActive : {}),
-                                }}
-                                disabled={loading}
-                                aria-label={`Цвет ${c}`}
-                            />
-                        ))}
+    if (libraryOpen) return <Modal open={open} title="Из библиотеки" className="character-editor" closeButton
+        onClose={() => setLibraryOpen(false)}>
+        <CharacterLibrary selectedId={source?.id} onBack={() => setLibraryOpen(false)} onChoose={choose} />
+    </Modal>;
+
+    return <Modal open={open} title="Персонаж для комнаты" className="character-editor" closeButton
+        onClose={() => { if (!busy) onClose(); }}>
+        <form onChange={() => setError("")} onSubmit={event => void submit(event)}>
+            <nav aria-label="Источник персонажа">
+                {source ? <Button disabled={busy} onClick={restore}>С нуля</Button>
+                    : <span className="gm-button gm-button--primary">С нуля</span>}
+                <Button disabled={busy} variant={source ? "primary" : "default"} onClick={() => setLibraryOpen(true)}>Из библиотеки</Button>
+                <Button disabled>Импорт Excel / HTML</Button>
+            </nav>
+            <fieldset disabled={busy}>
+                <div className="character-sheet">
+                    <div className="character-profile">
+                        <label className="character-portrait">
+                            {portrait ? <img src={portrait} alt="" /> : "+ Портрет"}
+                            <input type="file" aria-label="Портрет" accept="image/png,image/jpeg,image/webp,image/gif"
+                                onChange={event => {
+                                    const selected = event.target.files?.[0];
+                                    if (selected) setFile(selected);
+                                    event.target.value = "";
+                                }} />
+                        </label>
+                        <label>Имя<Input autoFocus aria-label="Имя персонажа" required maxLength={50} value={name}
+                            onChange={e => setName(e.target.value)} /></label>
+                        <label>Фракция<Input maxLength={100} value={faction} onChange={e => setFaction(e.target.value)} /></label>
                     </div>
-                </label>
-
-                <label style={styles.label}>
-                    Аватар (опционально)
-                    <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                        disabled={loading}
-                        style={styles.file}
-                    />
-                </label>
-
-                {error && <div style={styles.error}>{error}</div>}
-
-                <div style={styles.actions}>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        disabled={loading}
-                        style={styles.cancel}
-                    >
-                        Позже
-                    </button>
-                    <button type="submit" disabled={loading} style={styles.submit}>
-                        {loading ? "Создание..." : "Создать"}
-                    </button>
+                    {standardFields.map(entry => <label key={entry.key}>{entry.label}
+                        <Input value={values[entry.key]} required onFocus={() => setField(entry)}
+                            inputMode={entry.kind === "number" ? "numeric" : "text"}
+                            onChange={e => setValues({ ...values, [entry.key]: e.target.value })} />
+                    </label>)}
+                    <div className="character-colors" role="group" aria-label="Цвет пешки">
+                        {COLOR_PALETTE.map(c => <button key={c} type="button" aria-label={"Цвет " + c}
+                            aria-pressed={color === c} style={{ backgroundColor: c }} onClick={() => setColor(c)} />)}
+                    </div>
                 </div>
-            </form>
-        </Modal>
-    );
+                <aside>
+                    <h3>Свойства поля</h3>
+                    <p>{field.label}</p>
+                    <div>{field.kind === "scale" ? "Число   /   Шкала" : "Число"}</div>
+                    {field.kind === "scale" && <span>Текущее значение / Максимум</span>}
+                    <p>Поля заданы пресетом комнаты.</p>
+                </aside>
+            </fieldset>
+            {error && <p role="alert" className="gm-error">{error}</p>}
+            <div className="gm-form-actions">
+                <Button disabled={busy} onClick={onClose}>Наблюдать</Button>
+                <Button disabled={busy} type="submit" variant="primary">{busy ? "Создание…" : "Создать"}</Button>
+            </div>
+        </form>
+    </Modal>;
 }
-
-/**
- * Случайный цвет из палитры.
- */
-function pickRandomColor(): string
-{
-    return COLOR_PALETTE[Math.floor(Math.random() * COLOR_PALETTE.length)] ?? "#3498db";
-}
-
-const styles = {
-    form: {
-        display: "flex",
-        flexDirection: "column" as const,
-        gap: "1rem",
-    },
-    label: {
-        display: "flex",
-        flexDirection: "column" as const,
-        gap: "0.375rem",
-        fontSize: "0.875rem",
-        color: "#aaa",
-    },
-    input: {
-        padding: "0.75rem",
-        background: "#1a1a1d",
-        border: "1px solid #3a3a3e",
-        borderRadius: "4px",
-        color: "#e8e8e8",
-        fontSize: "1rem",
-    },
-    palette: {
-        display: "flex",
-        flexWrap: "wrap" as const,
-        gap: "0.375rem",
-    },
-    colorButton: {
-        width: "32px",
-        height: "32px",
-        borderRadius: "50%",
-        border: "2px solid transparent",
-        cursor: "pointer",
-        padding: 0,
-    },
-    colorButtonActive: {
-        border: "2px solid #fff",
-        boxShadow: "0 0 0 2px #3a7bd5",
-    },
-    file: {
-        color: "#e8e8e8",
-        fontSize: "0.875rem",
-    },
-    error: {
-        color: "#e74c3c",
-        fontSize: "0.875rem",
-    },
-    actions: {
-        display: "flex",
-        gap: "0.5rem",
-        justifyContent: "flex-end",
-        marginTop: "0.5rem",
-    },
-    cancel: {
-        padding: "0.5rem 1rem",
-        background: "#2a2a2e",
-        color: "#e8e8e8",
-        borderRadius: "4px",
-        fontSize: "0.875rem",
-    },
-    submit: {
-        padding: "0.5rem 1rem",
-        background: "#3a7bd5",
-        color: "#fff",
-        borderRadius: "4px",
-        fontSize: "0.875rem",
-        fontWeight: 500,
-    },
-};
-
-export default CreateCharacterModal;

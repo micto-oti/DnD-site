@@ -108,31 +108,42 @@ export async function createToken(
         COLOR_PALETTE[Math.floor(Math.random() * COLOR_PALETTE.length)] ??
         DEFAULT_TOKEN_COLOR;
 
-    const token = await prisma.token.create({
-        data: {
-            roomId,
-            assetId: input.assetId ?? null,
-            name,
-            faction: profileText(input.faction),
-            factionRole: profileText(input.factionRole),
-            imageUrl: input.imageUrl ?? asset?.imageUrl ?? null,
-            x,
-            y,
-            size: input.size ?? asset?.size ?? 1.0,
-            color,
-            ownerId: input.ownerId ?? null,
-            isMain: input.isMain ?? false,
-            isOnline: true,
-            hpCurrent: input.hpCurrent ?? asset?.hpCurrent ?? null,
-            hpMax: input.hpMax ?? asset?.hpMax ?? null,
-            spCurrent: input.spCurrent ?? asset?.spCurrent ?? null,
-            spMax: input.spMax ?? asset?.spMax ?? null,
-            level: input.level ?? asset?.level ?? null,
-            experience: input.experience ?? asset?.experience ?? null,
-            statuses: [],
-        },
-    });
-
+    const data = {
+        roomId,
+        assetId: input.assetId ?? null,
+        name,
+        faction: profileText(input.faction),
+        factionRole: profileText(input.factionRole),
+        imageUrl: input.imageUrl ?? asset?.imageUrl ?? null,
+        x,
+        y,
+        size: input.size ?? asset?.size ?? 1.0,
+        color,
+        ownerId: input.ownerId ?? null,
+        isMain: input.isMain ?? false,
+        isOnline: true,
+        hpCurrent: input.hpCurrent ?? asset?.hpCurrent ?? null,
+        hpMax: input.hpMax ?? asset?.hpMax ?? null,
+        spCurrent: input.spCurrent ?? asset?.spCurrent ?? null,
+        spMax: input.spMax ?? asset?.spMax ?? null,
+        level: input.level ?? asset?.level ?? null,
+        experience: input.experience ?? asset?.experience ?? null,
+        statuses: [],
+    };
+    const { ownerId } = data;
+    if (ownerId && data.isMain) {
+        // Both HTTP and Socket.IO can submit the same character concurrently.
+        // Lock only this membership, without imposing a new constraint on old saves.
+        return prisma.$transaction(async tx => {
+            const locked = await tx.$queryRaw<unknown[]>`SELECT 1 FROM room_members
+                WHERE room_id = ${roomId}::uuid AND user_id = ${ownerId}::uuid FOR UPDATE`;
+            if (!locked.length) throw new TokenError("NOT_A_MEMBER", "Владелец не состоит в комнате");
+            const existing = await tx.token.findFirst({ where: { roomId, ownerId, isMain: true }, select: { id: true } });
+            if (existing) throw new TokenError("ALREADY_EXISTS", "У вас уже есть главный токен в этой комнате");
+            return toTokenDto(await tx.token.create({ data }));
+        });
+    }
+    const token = await prisma.token.create({ data });
     return toTokenDto(token);
 }
 

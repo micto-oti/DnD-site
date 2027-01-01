@@ -23,16 +23,17 @@ export interface Interaction {
     activeAbilityId: string | null;
     dragging: boolean;
     dossierId: string | null;
+    notesRequested: boolean;
     tabletOpen: boolean;
 }
 
 export const initialInteraction: Interaction = {
-    selectedId: null, hoveredId: null, activeAbilityId: null, dragging: false, dossierId: null, tabletOpen: false,
+    selectedId: null, hoveredId: null, activeAbilityId: null, dragging: false, dossierId: null, notesRequested: false, tabletOpen: false,
 };
 
 type Event =
     | { type: "hover" | "select" | "aim"; id: string | null }
-    | { type: "dossier"; id: string }
+    | { type: "dossier" | "notes"; id: string }
     | { type: "drag"; active: boolean }
     | { type: "minimize" | "reset" | "resume" }
     | { type: "sync"; ids: Set<string> };
@@ -46,18 +47,25 @@ export function interaction(state: Interaction, event: Event): Interaction {
             const hoveredId = valid(state.hoveredId);
             const dossierId = valid(state.dossierId);
             if (selectedId === state.selectedId && hoveredId === state.hoveredId && dossierId === state.dossierId) return state;
-            return { ...state, hoveredId, selectedId, dossierId, activeAbilityId: selectedId ? state.activeAbilityId : null };
+            return { ...state, hoveredId, selectedId, dossierId, notesRequested: Boolean(dossierId) && state.notesRequested, activeAbilityId: selectedId ? state.activeAbilityId : null };
         }
         case "drag": return { ...state, dragging: event.active, hoveredId: null };
         case "hover": return state.dragging || state.tabletOpen ? state : { ...state, hoveredId: event.id };
         case "aim": return { ...state, activeAbilityId: event.id };
-        case "resume": return state.activeAbilityId ? state : { ...state, tabletOpen: true, dossierId: null, hoveredId: null };
-        case "minimize": return { ...state, tabletOpen: false, dossierId: null, hoveredId: null };
+        case "resume": return state.activeAbilityId ? state : { ...state, tabletOpen: true, dossierId: null, notesRequested: false, hoveredId: null };
+        case "minimize": return { ...state, tabletOpen: false, dossierId: null, notesRequested: false, hoveredId: null };
+        case "notes":
+            if (state.dragging || state.activeAbilityId) return state;
+            return { ...state, hoveredId: null, tabletOpen: true, dossierId: event.id, notesRequested: true };
         case "select":
         case "dossier":
             if (state.dragging || state.activeAbilityId) return state;
-            return { ...state, selectedId: event.id, hoveredId: null, tabletOpen: event.type === "dossier", dossierId: event.type === "dossier" ? event.id : null };
+            return { ...state, selectedId: event.id, hoveredId: null, tabletOpen: event.type === "dossier", notesRequested: false, dossierId: event.type === "dossier" ? event.id : null };
     }
+}
+
+export function canTakeNotes(token: Pick<Token, "ownerId">, userId: string | null) {
+    return Boolean(userId && token.ownerId && token.ownerId !== userId);
 }
 
 export function visibleOnTable(token: Token, isGm: boolean) {

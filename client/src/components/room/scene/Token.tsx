@@ -22,6 +22,7 @@ interface TokenProps
     scale: number;
     isOwn: boolean;
     isGm: boolean;
+    editor?: { move: boolean; select: (id: string) => void };
     player?: PlayerInteraction["canvas"];
     onMove: (tokenId: string, xPercent: number, yPercent: number) => void;
     onContextMenu: (tokenId: string, x: number, y: number) => void;
@@ -39,6 +40,7 @@ function Token({
     isOwn,
     isGm,
     player,
+    editor,
     onMove,
     onContextMenu,
 }: TokenProps): React.JSX.Element | null
@@ -84,7 +86,7 @@ function Token({
     const activeTool = useUiStore((s) => s.activeTool);
     const definitions = useRoomStore((state) => state.statuses);
     const openStatus = useTokenStatusUi((state) => state.open);
-    const canDrag = (isOwn || isGm) && activeTool === null && !player?.targeting;
+    const canDrag = editor ? editor.move : (isOwn || isGm) && activeTool === null && !player?.targeting;
     
 
     // Токен игрока, который оффлайн — не показываем
@@ -117,14 +119,16 @@ function Token({
             onMouseEnter={() => player?.hover(token.id)}
             onMouseLeave={() => player?.hover(null)}
             onClick={event => {
-                if (!player || activeTool || event.evt.button !== 0) return;
+                if (event.evt.button !== 0 || (!editor && (!player || activeTool))) return;
                 event.cancelBubble = true;
-                player.click(token.id, event.evt.shiftKey);
+                if (editor) editor.select(token.id);
+                else player?.click(token.id, event.evt.shiftKey);
             }}
             onTap={event => {
-                if (!player || activeTool) return;
+                if (!editor && (!player || activeTool)) return;
                 event.cancelBubble = true;
-                player.click(token.id);
+                if (editor) editor.select(token.id);
+                else player?.click(token.id);
             }}
             onContextMenu={(e) =>
             {
@@ -143,6 +147,7 @@ function Token({
             
             onDragStart={() =>
             {
+                editor?.select(token.id);
                 player?.drag(true);
                 // Курсор "grabbing" во время перетаскивания
                 if (typeof document !== "undefined")

@@ -35,6 +35,7 @@
     color: var(--gm-text-muted);
 }
 
+.lobby-editor:is(:enabled:hover, [aria-expanded="true"]) { color: var(--gm-accent); }
 .lobby-editor:disabled { cursor: default; }
 
 .lobby-profile {

@@ -157,19 +157,6 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
                         message: "Только ГМ может создавать токены",
                     });
                 }
-
-                // Проверяем, что у игрока ещё нет главного токена
-                const existing = await prisma.token.findFirst({
-                    where: { roomId, ownerId: userId, isMain: true },
-                });
-
-                if (existing)
-                {
-                    return reply.code(409).send({
-                        error: "ALREADY_EXISTS",
-                        message: "У вас уже есть главный токен в этой комнате",
-                    });
-                }
             }
 
             // Принудительно ставим ownerId = userId для игрока
@@ -181,10 +168,17 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
                 input.isMain = true;
             }
 
-            const token = await createToken(roomId, input);
-
-            emitToken(app.io, token, "token:created");
-            return reply.code(201).send(token);
+            try {
+                const token = await createToken(roomId, input);
+                emitToken(app.io, token, "token:created");
+                return reply.code(201).send(token);
+            } catch (error) {
+                if (error instanceof TokenError) {
+                    return reply.code(error.code === "ALREADY_EXISTS" ? 409 : 400)
+                        .send({ error: error.code, message: error.message });
+                }
+                throw error;
+            }
         },
     );
 

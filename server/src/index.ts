@@ -9,6 +9,7 @@ import Fastify from "fastify";
 
 import { registerAssetRoutes } from "@/api/asset.routes.js";
 import { registerAuthRoutes } from "@/api/auth.routes.js";
+import { registerCharacterRoutes } from "@/api/character.routes.js";
 import { registerRoomRoutes } from "@/api/room.routes.js";
 import { registerSceneRoutes } from "@/api/scene.routes.js";
 import { registerTokenNoteRoutes } from "@/api/token-note.routes.js";
@@ -66,6 +67,7 @@ const start = async (): Promise<void> => {
     }));
 
     await registerAuthRoutes(app);
+    registerCharacterRoutes(app);
     await registerRoomRoutes(app);
     await registerSceneRoutes(app);
     await registerTokenRoutes(app);

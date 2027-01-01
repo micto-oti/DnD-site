@@ -1,11 +1,12 @@
 import TokenStatusDialog from "@/components/room/assets/TokenStatusDialog.js";
 import { upsertRoomStatus } from "@/store/room.store.js";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 
 import type {
     Asset,
     AssetFolder,
+    CreateTokenInput,
     RoomInitialState,
     RoomMemberWithUser,
     Scene,
@@ -14,11 +15,13 @@ import type {
     Token,
 } from "@gm-table/shared";
 
+import { apiFetch } from "@/api/client.js";
 import { getAssets, getFolders } from "@/api/assets.js";
 import { createScene as apiCreateScene } from "@/api/scenes.js";
+import RoomEditor from "@/components/room/editor/RoomEditor.js";
 import GmTable from "@/components/room/table/GmTable.js";
 import CreateCharacterModal from "@/components/room/modals/CreateCharacterModal.js";
-import CharacterNotesModal from "@/components/room/notes/CharacterNotesModal.js";
+import { canTakeNotes } from "@/components/room/player/interaction.js";
 import SceneCanvas from "@/components/room/scene/SceneCanvas.js";
 import TextContextMenu from "@/components/room/scene/TextContextMenu.js";
 import TokenContextMenu from "@/components/room/scene/TokenContextMenu.js";
@@ -37,16 +40,15 @@ import { useUiStore } from "@/store/ui.store.js";
 import { getSocket } from "@/ws/socket.js";
 import { useSocket } from "@/ws/useSocket.js";
 
-function RoomPage(): React.JSX.Element {
+function RoomPage({ editor = false }: { editor?: boolean }): React.JSX.Element {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [createSceneOpen, setCreateSceneOpen] = useState(false);
-    const [createCharacterOpen, setCreateCharacterOpen] = useState(false);
+    const [observingRoom, setObservingRoom] = useState<string>();
 
     const room = useRoomStore((s) => s.room);
-    const members = useRoomStore((s) => s.members);
     const setInitialState = useRoomStore((s) => s.setInitialState);
     const addMember = useRoomStore((s) => s.addMember);
     const removeMember = useRoomStore((s) => s.removeMember);
@@ -110,7 +112,6 @@ function RoomPage(): React.JSX.Element {
     } | null>(null);
 
     const [editingScene, setEditingScene] = useState<Scene | null>(null);
-    const [notesTokenId, setNotesTokenId] = useState<string | null>(null);
 
     useSocket();
 
@@ -175,9 +176,7 @@ function RoomPage(): React.JSX.Element {
             setDrawings(state.drawings);
             setMarkers(state.markers);
 
-            if (state.needsMainToken) {
-                setCreateCharacterOpen(true);
-            }
+            if (!state.needsMainToken) setObservingRoom(undefined);
 
             // Загружаем ассеты и папки отдельно (только для ГМ)
             const isGmNow = myUserId !== null && state.room.gmId === myUserId;
@@ -481,15 +480,11 @@ function RoomPage(): React.JSX.Element {
         return <div style={styles.center}>Комната не загружена</div>;
     }
 
+    if (editor && !isGm) return <Navigate to="/lobby" replace />;
+
     const activeScene = scenes.find((s) => s.id === activeSceneId);
 
     const myToken = tokens.find((t) => myUserId !== null && t.ownerId === myUserId && t.isMain);
-    const notesToken = notesTokenId
-        ? (tokens.find((token) => token.id === notesTokenId) ?? null)
-        : null;
-    const notesOwnerName = notesToken?.ownerId
-        ? members.find((member) => member.userId === notesToken.ownerId)?.user.nickname
-        : undefined;
     const handleTokenMove = (tokenId: string, xPercent: number, yPercent: number): void => {
         // Оптимистичное обновление: сразу двигаем локально
         moveToken(tokenId, xPercent, yPercent);
@@ -504,39 +499,17 @@ function RoomPage(): React.JSX.Element {
         });
     };
 
-    const handleCreateCharacter = async (data: {
-        name: string;
-        color: string;
-        imageUrl?: string;
-        hpCurrent: number;
-        hpMax: number;
-        spCurrent: number;
-        spMax: number;
-        level: number;
-        experience: number;
-    }): Promise<void> => {
-        if (!id) {
-            return;
-        }
+    const needsCharacter = !isGm && !myToken;
+    const observing = needsCharacter && observingRoom === room.id;
 
-        const socket = getSocket();
-
-        socket.emit("token:create", {
-            roomId: id,
-            name: data.name,
-            color: data.color,
-            imageUrl: data.imageUrl,
-            isMain: true,
-            ownerId: myUserId,
-            hpCurrent: data.hpCurrent,
-            hpMax: data.hpMax,
-            spCurrent: data.spCurrent,
-            spMax: data.spMax,
-            level: data.level,
-            experience: data.experience,
+    const handleCreateCharacter = async (data: CreateTokenInput): Promise<void> => {
+        // Keep the form open on validation or transport errors. The room also receives token:created.
+        const token = await apiFetch<Token>("/api/rooms/" + room.id + "/tokens", {
+            method: "POST",
+            body: JSON.stringify({ ...data, isMain: true, ownerId: myUserId }),
         });
-
-        setCreateCharacterOpen(false);
+        if (useRoomStore.getState().room?.id === room.id) addToken(token);
+        setObservingRoom(undefined);
     };
 
     const handleAssetDrop = (assetId: string, xPercent: number, yPercent: number): void => {
@@ -588,52 +561,57 @@ function RoomPage(): React.JSX.Element {
 
     return (
         <div style={styles.container}>
-            {isGm ? <GmTable
-                key={"gm:" + room.id}
-                room={room}
-                scenes={scenes}
-                activeSceneId={activeSceneId}
-                onActivate={handleActivateScene}
-                onCreateClick={() => setCreateSceneOpen(true)}
-                onContextMenu={handleSceneContextMenu}
-                onRecenter={handleRecenterAll}
-            /> : <PlayerTable key={"player:" + room.id} room={room}
-                player={player} mainPawn={myToken} onRecenter={handleRecenterMine} />}
+            {editor ? <RoomEditor key={"editor:" + room.id} room={room} tokens={tokens} scenes={scenes}
+                activeSceneId={activeSceneId} onCreateScene={() => setCreateSceneOpen(true)}
+                onSceneMenu={handleSceneContextMenu} onTokenMenu={handleTokenContextMenu} /> : <>
+                {isGm ? <GmTable
+                    key={"gm:" + room.id}
+                    room={room}
+                    scenes={scenes}
+                    activeSceneId={activeSceneId}
+                    onActivate={handleActivateScene}
+                    onCreateClick={() => setCreateSceneOpen(true)}
+                    onContextMenu={handleSceneContextMenu}
+                    onRecenter={handleRecenterAll}
+                /> : <PlayerTable key={"player:" + room.id} room={room}
+                    player={player} mainPawn={myToken} onRecenter={handleRecenterMine}
+                    onCreateCharacter={needsCharacter ? () => setObservingRoom(undefined) : undefined} />}
 
-            <div className="gm-table">
+                <div style={styles.body} inert={player.tabletOpen || observing}>
+                    <main style={styles.main}>
+                        {activeScene ? (
+                            <SceneCanvas
+                                roomId={room.id}
+                                backgroundUrl={activeScene.backgroundUrl}
+                                tokens={tokens}
+                                myUserId={myUserId}
+                                isGm={isGm}
+                                player={player.canvas}
+                                onTokenMove={handleTokenMove}
+                                onAssetDrop={handleAssetDrop}
+                                onTokenContextMenu={handleTokenContextMenu}
+                                pingColor={isGm ? "#00e5ff" : (myToken?.color ?? "#ffffff")}
+                                onTextContextMenu={handleTextContextMenu}
+                            />
+                        ) : (
+                            <div style={styles.centerColumn}>
+                                <p>Нет активной сцены</p>
+                                {isGm && (
+                                    <button
+                                        onClick={() => setCreateSceneOpen(true)}
+                                        style={styles.button}
+                                    >
+                                        Создать сцену
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </main>
+                </div>
+            </>}
+
+            <div className="gm-table" hidden={editor && !player.tabletOpen}>
                 <Tablet key={room.id} player={player} mainPawn={myToken} room={room} />
-            </div>
-
-            <div style={styles.body} inert={player.tabletOpen}>
-                <main style={styles.main}>
-                    {activeScene ? (
-                        <SceneCanvas
-                            roomId={room.id}
-                            backgroundUrl={activeScene.backgroundUrl}
-                            tokens={tokens}
-                            myUserId={myUserId}
-                            isGm={isGm}
-                            player={player.canvas}
-                            onTokenMove={handleTokenMove}
-                            onAssetDrop={handleAssetDrop}
-                            onTokenContextMenu={handleTokenContextMenu}
-                            pingColor={isGm ? "#00e5ff" : (myToken?.color ?? "#ffffff")}
-                            onTextContextMenu={handleTextContextMenu}
-                        />
-                    ) : (
-                        <div style={styles.centerColumn}>
-                            <p>Нет активной сцены</p>
-                            {isGm && (
-                                <button
-                                    onClick={() => setCreateSceneOpen(true)}
-                                    style={styles.button}
-                                >
-                                    Создать сцену
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </main>
             </div>
 
             {tokenMenu &&
@@ -645,8 +623,6 @@ function RoomPage(): React.JSX.Element {
                     }
 
                     const canEdit = isGm || (myUserId !== null && token.ownerId === myUserId);
-                    const canTakeNotes =
-                        myUserId !== null && token.ownerId !== null && token.ownerId !== myUserId;
 
                     return (
                         <TokenContextMenu
@@ -654,7 +630,7 @@ function RoomPage(): React.JSX.Element {
                             position={{ x: tokenMenu.x, y: tokenMenu.y }}
                             canEdit={canEdit}
                             isGm={isGm}
-                            onOpenNotes={canTakeNotes ? () => setNotesTokenId(token.id) : undefined}
+                            onOpenNotes={canTakeNotes(token, myUserId) ? () => player.openNotes(token.id) : undefined}
                             onClose={() => setTokenMenu(null)}
                         />
                     );
@@ -691,18 +667,12 @@ function RoomPage(): React.JSX.Element {
                 onClose={() => setEditingScene(null)}
             />
 
-            <CreateCharacterModal
-                open={createCharacterOpen}
-                onClose={() => setCreateCharacterOpen(false)}
+            {needsCharacter && <CreateCharacterModal
+                key={"first:" + room.id}
+                open={!observing}
+                onClose={() => setObservingRoom(room.id)}
                 onCreate={handleCreateCharacter}
-            />
-
-            <CharacterNotesModal
-                open={notesToken !== null}
-                token={notesToken}
-                ownerName={notesOwnerName}
-                onClose={() => setNotesTokenId(null)}
-            />
+            />}
         </div>
     );
 }

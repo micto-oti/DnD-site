@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { initialInteraction, inspect, interaction } from "../src/components/room/player/interaction.ts";
+import { canTakeNotes, initialInteraction, inspect, interaction } from "../src/components/room/player/interaction.ts";
 
 const pawns = [
     { id: "a", ownerId: "user", isOnline: true },
@@ -53,4 +53,21 @@ test("the same tablet respects pawn visibility for GM and player", () => {
     assert.equal(gm.dossier.id, "a");
     assert.equal(gm.selected.id, "a");
     assert.equal(gm.cards.length, 0);
+});
+
+test("private notes target another player's pawn and leave the acting pawn selected", () => {
+    assert.equal(canTakeNotes(pawns[0], "user"), false);
+    assert.equal(canTakeNotes(pawns[1], "user"), false);
+    assert.equal(canTakeNotes(pawns[0], null), false);
+    assert.equal(canTakeNotes(pawns[0], "other"), true);
+    const notes = interaction(selected, { type: "notes", id: "b" });
+    assert.equal(notes.selectedId, "a");
+    assert.equal(notes.dossierId, "b");
+    assert.equal(notes.tabletOpen, true);
+    assert.equal(notes.notesRequested, true);
+    assert.deepEqual(interaction(notes, { type: "minimize" }), selected);
+    const targeting = interaction(selected, { type: "aim", id: "one" });
+    assert.equal(interaction(targeting, { type: "notes", id: "b" }), targeting);
+    const dragging = interaction(selected, { type: "drag", active: true });
+    assert.equal(interaction(dragging, { type: "notes", id: "b" }), dragging);
 });

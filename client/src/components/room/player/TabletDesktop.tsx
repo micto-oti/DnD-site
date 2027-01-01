@@ -2,12 +2,12 @@ import { useLayoutEffect, useReducer, type ComponentProps, type ReactNode } from
 
 import type { Role, Room, Token } from "@gm-table/shared";
 
+import { NotesApp, NotesWorkspace } from "../notes/NotesWorkspace.js";
 import MembersTab from "../sidebar/MembersTab.js";
-import RoomNotes from "../table/RoomNotes.js";
 import TableIcon from "../table/TableIcon.js";
 
 import Dossier, { Portrait } from "./Dossier.js";
-import { visibleOnTable } from "./interaction.js";
+import { canTakeNotes, visibleOnTable } from "./interaction.js";
 import type { PlayerInteraction } from "./usePlayerInteraction.js";
 import { home, navigate } from "./windows.js";
 
@@ -25,7 +25,7 @@ interface Application {
     icon: ComponentProps<typeof TableIcon>["name"];
     roles?: Role[];
     launch?: (props: DesktopProps) => string | undefined;
-    render?: (props: DesktopProps) => ReactNode;
+    render?: (props: DesktopProps, active: boolean) => ReactNode;
 }
 
 const applications: Application[] = [
@@ -34,7 +34,7 @@ const applications: Application[] = [
     { key: "abilities", title: "Способности", icon: "statuses",
         launch: ({ mainPawn, player }) => player.abilities && mainPawn?.id },
     { key: "notes", title: "Заметки", icon: "objects",
-        render: ({ player, room }) => <RoomNotes storageKey={"gm-table:" + player.userId + ":" + room.id + ":notes"} /> },
+        render: ({ player, room }, active) => <NotesApp active={active} storageKey={"gm-table:" + player.userId + ":" + room.id + ":notes"} /> },
     { key: "group", title: "Группа", icon: "group", render: () => <MembersTab /> },
     { key: "journal", title: "Журнал", icon: "notes" },
     { key: "settings", title: "Настройки", icon: "settings" },
@@ -66,7 +66,9 @@ export default function TabletDesktop(props: DesktopProps) {
         send({ type: "refresh", available: new Set([...ids, ...installed.map(item => item.key)]) });
     }, [tokens, room.id, role, isGm]);
 
-    return <div className="tablet-screen" hidden={!player.tabletOpen}>
+    const targets = tokens.filter(t => t.roomId === room.id && canTakeNotes(t, player.userId));
+    return <NotesWorkspace targets={targets} open={player.tabletOpen}>
+    <div className="tablet-screen" hidden={!player.tabletOpen}>
         <header><h2>{title}</h2>
             <small>{pawn ? access : room.name}</small>
             <button aria-label="Свернуть планшет" onClick={player.minimize}><TableIcon name="close" /></button>
@@ -103,7 +105,8 @@ export default function TabletDesktop(props: DesktopProps) {
             const target = pawns.find(t => t.id === id);
             const item = apps.find(application => application.key === id);
             return <div key={id} className="tablet-window" hidden={id !== active}>
-                {target ? <Dossier pawn={target} isGm={isGm} userId={player.userId} abilities={player.abilities} /> : item?.render?.(props)}
+                {target ? <Dossier pawn={target} isGm={isGm} userId={player.userId} abilities={player.abilities}
+                    active={id === active} requestNotes={player.notesRequested && requested === id} /> : item?.render?.(props, id === active)}
             </div>;
         })}
         <footer>
@@ -114,5 +117,6 @@ export default function TabletDesktop(props: DesktopProps) {
             <button aria-label="Главная" onClick={() => show("home")}><TableIcon name="home" /></button>
             <button aria-label="Открытые окна" onClick={() => show("windows")}><TableIcon name="windows" /></button>
         </footer>
-    </div>;
+    </div>
+    </NotesWorkspace>;
 }

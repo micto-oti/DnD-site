@@ -75,6 +75,8 @@ export function usePlayerInteraction(roomId: string | undefined, tokens: Token[]
     return {
         ...view, userId, abilities, pending, error, aim,
         tabletOpen: state.tabletOpen,
+        notesRequested: state.notesRequested,
+        openNotes: (id: string) => dispatch({ type: "notes", id }),
         resume: () => dispatch({ type: "resume" }),
         minimize: () => dispatch({ type: "minimize" }),
         canvas: {

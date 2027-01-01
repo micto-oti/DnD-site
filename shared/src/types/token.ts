@@ -124,3 +124,9 @@ export interface ChangeSpInput
     current?: number;
     delta?: number;
 }
+
+/** Данные личной библиотеки без привязки к комнате и состоянию стола. */
+export type LibraryCharacter = Pick<Token,
+    "id" | "name" | "imageUrl" | "color" | "size" | "faction" | "factionRole" |
+    "hpCurrent" | "hpMax" | "spCurrent" | "spMax" | "level" | "experience"
+>;

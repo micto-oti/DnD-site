@@ -370,18 +370,6 @@ export function registerRoomHandlers(io: IO, socket: Sock): void
                 return;
             }
 
-            const existing = await findMainToken(payload.roomId, userId);
-
-            if (existing)
-            {
-                socket.emit("error", {
-                    code: "ALREADY_EXISTS",
-                    message: "У вас уже есть главный токен",
-                });
-
-                return;
-            }
-
             payload.ownerId = userId;
             payload.isMain = true;
         }

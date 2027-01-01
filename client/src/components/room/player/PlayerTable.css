@@ -176,3 +176,5 @@
     .tablet-apps button { font-size: 14px; }
     .tablet-window .pawn-dossier { flex: auto; }
 }
+.pawn-dossier .library-save { margin-top: 20px; padding: 12px; color: var(--gm-accent); background: var(--gm-hover); }
+.pawn-dossier .library-save:disabled { color: var(--gm-text-muted); }

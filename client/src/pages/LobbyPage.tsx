@@ -37,6 +37,7 @@ export default function LobbyPage(): React.JSX.Element {
     const [filter, setFilter] = useState<Filter>("all");
     const [sort, setSort] = useState<LobbySort>("visited");
     const [onlineOnly, setOnlineOnly] = useState(false);
+    const [editorAnchor, setEditorAnchor] = useState<HTMLElement>();
     const [createOpen, setCreateOpen] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
     const [roomMenu, setRoomMenu] = useState<RoomMenu>();
@@ -137,6 +138,7 @@ export default function LobbyPage(): React.JSX.Element {
         return (b.lastVisitedAt ?? "").localeCompare(a.lastVisitedAt ?? "") || byDate;
     }) ?? [];
 
+    const editable = rooms?.filter(room => room.role === "gm") ?? [];
     const menuRoom = rooms?.find(({ id }) => id === roomMenu?.id);
     const properties = rooms?.find(({ id }) => id === propertiesId);
     const confirming = rooms?.find(({ id }) => id === confirmId);
@@ -179,9 +181,16 @@ export default function LobbyPage(): React.JSX.Element {
         <div className="lobby">
             <header className="lobby-header">
                 <Link to="/lobby" className="lobby-logo" aria-label="GM Table"><LobbyIcon name="logo" /></Link>
-                <button type="button" disabled className="lobby-editor" title="Редактор комнаты пока недоступен">
+                <button type="button" className="lobby-editor" disabled={!editable.length} aria-expanded={Boolean(editorAnchor)}
+                    title={editable.length ? "Выбрать комнату для редактирования" : "Редактор доступен для своих комнат"}
+                    onClick={event => setEditorAnchor(editorAnchor ? undefined : event.currentTarget)}>
                     <LobbyIcon name="editor" /> Редактор
                 </button>
+                {editorAnchor && <Popover label="Выберите комнату" className="lobby-context"
+                    anchor={{ element: editorAnchor, gap: 12 }} onDismiss={() => setEditorAnchor(undefined)}>
+                    {editable.map(room => <button key={room.id} type="button"
+                        onClick={() => void navigate("/editor/" + room.id)}>{room.name}</button>)}
+                </Popover>}
                 {user && <button type="button" className="lobby-profile" onClick={() => setProfileOpen(true)} aria-label="Профиль">
                     <span>{user.nickname}</span><b aria-hidden="true">{Array.from(user.nickname)[0]?.toLocaleUpperCase()}</b>
                 </button>}

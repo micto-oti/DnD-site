@@ -1,11 +1,13 @@
-import { prisma } from "@/db/prisma.js";
-import { DOSSIER_FIELDS, DEFAULT_TOKEN_COLOR, COLOR_PALETTE } from "@gm-table/shared";
-import type {
-    CreateTokenInput,
-    Token,
-    TokenStatus,
-    UpdateTokenInput,
+import type { Prisma } from "@prisma/client";
+
+import {
+    DOSSIER_FIELDS, DEFAULT_TOKEN_COLOR, COLOR_PALETTE,
+    type CreateTokenInput, type Token, type TokenStatus, type UpdateTokenInput,
 } from "@gm-table/shared";
+
+import { portraitSchema } from "./portrait.js";
+
+import { prisma } from "@/db/prisma.js";
 
 /**
  * Смещение для новых токенов, чтобы не накладывались в центре.
@@ -30,7 +32,7 @@ export class TokenError extends Error
 
 // REST and Socket.IO use the same service. Empty strings clear optional profile fields.
 function profileText(value: string | null | undefined): string | null {
-    if (value == null) return null;
+    if (value === null || value === undefined) return null;
     if (typeof value !== "string" || value.trim().length > 100) {
         throw new TokenError("INVALID_PROFILE", "Фракция и должность должны быть не длиннее 100 символов");
     }
@@ -154,10 +156,16 @@ export async function updateToken(
     tokenId: string,
     input: UpdateTokenInput,
     isGm = false,
+    condition?: Prisma.TokenWhereInput,
 ): Promise<Token>
 {
     const data: Record<string, unknown> = {};
 
+    if (input.portrait !== undefined) {
+        const portrait = portraitSchema.safeParse(input.portrait);
+        if (!portrait.success) throw new TokenError("INVALID_PORTRAIT", "Проверьте состояния портрета");
+        data.portrait = portrait.data;
+    }
     if (input.hiddenFields !== undefined) {
         if (!isGm || !Array.isArray(input.hiddenFields) || input.hiddenFields.length > DOSSIER_FIELDS.length ||
             !input.hiddenFields.every(field => DOSSIER_FIELDS.includes(field))) {
@@ -181,6 +189,12 @@ export async function updateToken(
     if (input.level !== undefined) data.level = input.level;
     if (input.experience !== undefined) data.experience = input.experience;
     if (input.statuses !== undefined) throw new TokenError("INVALID_STATUS_UPDATE", "Используйте отдельное действие для изменения эффекта");
+
+    if (condition) {
+        const [updated] = await prisma.token.updateManyAndReturn({ where: { ...condition, id: tokenId }, data });
+        if (!updated) throw new TokenError("TOKEN_CONFLICT", "Досье изменилось. Проверьте правки и повторите сохранение");
+        return toTokenDto(updated);
+    }
 
     const token = await prisma.token.update({
         where: { id: tokenId },
@@ -341,6 +355,7 @@ export function toTokenDto(token: {
     assetId: string | null;
     name: string;
     hiddenFields: string[];
+    portrait?: unknown;
     faction: string | null;
     factionRole: string | null;
     imageUrl: string | null;
@@ -371,6 +386,7 @@ export function toTokenDto(token: {
         faction: token.faction ?? null,
         factionRole: token.factionRole ?? null,
         imageUrl: token.imageUrl,
+        portrait: token.portrait ? portraitSchema.safeParse(token.portrait).data : undefined,
         x: token.x,
         y: token.y,
         size: token.size,

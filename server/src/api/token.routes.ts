@@ -1,10 +1,12 @@
-import { DOSSIER_FIELDS } from "@gm-table/shared";
-import { emitToken, visibleToken } from "@/ws/token-visibility.js";
+import { Prisma } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
+import { DOSSIER_FIELDS } from "@gm-table/shared";
+
 import { requireAuth } from "@/auth/middleware.js";
 import { prisma } from "@/db/prisma.js";
+import { portraitSchema } from "@/services/portrait.js";
 import {
     createToken,
     deleteToken,
@@ -12,6 +14,7 @@ import {
     updateToken,
     TokenError,
 } from "@/services/token.service.js";
+import { emitToken, visibleToken } from "@/ws/token-visibility.js";
 
 const createTokenSchema = z.object({
     faction: z.string().trim().max(100).nullable().optional(),
@@ -33,6 +36,7 @@ const createTokenSchema = z.object({
 });
 
 const updateTokenSchema = z.object({
+    portrait: portraitSchema.optional(),
     hiddenFields: z.array(z.enum(DOSSIER_FIELDS)).max(DOSSIER_FIELDS.length).optional(),
     faction: z.string().trim().max(100).nullable().optional(),
     factionRole: z.string().trim().max(100).nullable().optional(),
@@ -49,6 +53,13 @@ const updateTokenSchema = z.object({
     spMax: z.number().int().nullable().optional(),
     level: z.number().int().nullable().optional(),
     experience: z.number().int().nullable().optional(),
+});
+
+// Only compare fields the dossier is editing. Movement must not invalidate a draft.
+const patchTokenSchema = updateTokenSchema.extend({
+    expected: updateTokenSchema.omit({ x: true, y: true, ownerId: true }).extend({
+        portrait: portraitSchema.nullable().optional(),
+    }).optional(),
 });
 
 const moveTokenSchema = z.object({
@@ -218,7 +229,7 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
                 });
             }
 
-            const parsed = updateTokenSchema.safeParse(request.body);
+            const parsed = patchTokenSchema.safeParse(request.body);
 
             if (!parsed.success)
             {
@@ -233,7 +244,16 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
                 if (!isGm && (parsed.data.hiddenFields !== undefined || parsed.data.ownerId !== undefined)) {
                     return reply.code(403).send({ error: "FORBIDDEN", message: "Только ГМ может менять владельца и видимость полей" });
                 }
-                const updated = await updateToken(token.id, parsed.data, isGm);
+                const { expected, ...patch } = parsed.data;
+                const { portrait, hiddenFields, ...fields } = expected ?? {};
+                const condition: Prisma.TokenWhereInput = { ...fields, ownerId: token.ownerId };
+                if (hiddenFields) {
+                    const same = DOSSIER_FIELDS.every(key => hiddenFields.includes(key) === token.hiddenFields.includes(key));
+                    if (!same) throw new TokenError("TOKEN_CONFLICT", "Видимость полей изменилась. Проверьте правки");
+                    condition.hiddenFields = { equals: token.hiddenFields };
+                }
+                if (portrait !== undefined) condition.portrait = { equals: portrait ?? Prisma.DbNull };
+                const updated = await updateToken(token.id, patch, isGm, expected ? condition : undefined);
 
                 emitToken(app.io, updated);
                 return reply.send(updated);
@@ -242,7 +262,7 @@ export async function registerTokenRoutes(app: FastifyInstance): Promise<void>
             {
                 if (err instanceof TokenError)
                 {
-                    return reply.code(400).send({
+                    return reply.code(err.code === "TOKEN_CONFLICT" ? 409 : 400).send({
                         error: err.code,
                         message: err.message,
                     });

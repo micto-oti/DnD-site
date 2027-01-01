@@ -105,7 +105,7 @@ export default function TabletDesktop(props: DesktopProps) {
             const target = pawns.find(t => t.id === id);
             const item = apps.find(application => application.key === id);
             return <div key={id} className="tablet-window" hidden={id !== active}>
-                {target ? <Dossier pawn={target} isGm={isGm} userId={player.userId} abilities={player.abilities}
+                {target ? <Dossier pawn={target} roomName={room.name} isGm={isGm} userId={player.userId} abilities={player.abilities}
                     active={id === active} requestNotes={player.notesRequested && requested === id} /> : item?.render?.(props, id === active)}
             </div>;
         })}

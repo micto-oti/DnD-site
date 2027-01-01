@@ -11,7 +11,7 @@
 .character-editor form { display: grid; gap: var(--character-gap); }
 .character-editor nav { display: flex; flex-wrap: wrap; gap: 12px; }
 .character-editor .gm-button { min-width: 172px; padding-inline: 24px; font-weight: 500; }
-.character-editor .gm-button--default, .character-editor aside div { background: var(--character-raised); }
+.character-editor .gm-button--default, .character-editor aside > div { background: var(--character-raised); }
 .character-editor .gm-button--default:enabled:hover { background: var(--gm-surface-raised); }
 .character-editor fieldset {
     display: grid;
@@ -45,7 +45,7 @@
 .character-colors button:is([aria-pressed=true], :hover, :focus-visible) { outline: 2px solid var(--gm-accent); outline-offset: 3px; }
 .character-editor aside { padding: 24px; background: var(--gm-bg); border-radius: var(--gm-radius-panel); }
 .character-editor h3 { font-size: 20px; color: var(--gm-text); margin-bottom: 40px; }
-.character-editor aside div { padding: 12px; margin: 12px 0 32px; text-align: center; color: var(--gm-text); border-radius: 10px; }
+.character-editor aside > div { padding: 12px; margin: 12px 0 32px; text-align: center; color: var(--gm-text); border-radius: 10px; }
 .character-editor aside span { color: var(--gm-accent); }
 .character-editor aside p:last-child { margin-top: 32px; }
 .character-editor .gm-form-actions { justify-content: space-between; margin-top: clamp(0px, 8vh - 60px, 32px); }
@@ -63,7 +63,7 @@
     .character-editor .gm-button { padding-inline: 10px; }
     .character-portrait { font-size: 14px; }
     .character-editor aside { padding: 16px; }
-    .character-editor h3, .character-editor aside div { margin-bottom: 8px; }
+    .character-editor h3, .character-editor aside > div { margin-bottom: 8px; }
     .character-editor aside p:last-child { margin-top: 8px; }
 }
 .character-library {

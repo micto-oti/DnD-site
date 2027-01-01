@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { initialValues, libraryValues, parseValues } from "../src/components/room/modals/characterFields.ts";
+import { sheetValues, sheetPatch, cleanSheet, changeSheet, initialValues, libraryValues, parseValues } from "../src/components/room/modals/characterFields.ts";
 
 test("the standard character form preserves existing default values", () => {
     assert.deepEqual(parseValues(initialValues()), {
@@ -25,4 +25,19 @@ test("the library projection preserves zero and does not mutate the original", (
     assert.deepEqual(copy, { hp: "0 / 33", sp: "5 / 9", level: "1", experience: "0" });
     copy.hp = "9 / 33";
     assert.equal(template.hpCurrent, 0);
+});
+
+test("dossier patch keeps zero, null and concurrent edits to the other half of a scale", () => {
+    const pawn = { name: "Scout", hpCurrent: 7, hpMax: 10, experience: 2 };
+    const draft = changeSheet(cleanSheet, sheetValues(pawn), { hpCurrent: "0", experience: "", faction: " East " });
+    assert.deepEqual(sheetPatch({ ...pawn, hpMax: 15 }, draft, false), {
+        patch: { hpCurrent: 0, experience: null, faction: "East" }, conflicts: [],
+    });
+    assert.deepEqual(sheetPatch({ ...pawn, hpCurrent: 5 }, draft, false).conflicts, ["hpCurrent"]);
+    const changed = changeSheet(draft, sheetValues(pawn), { hpCurrent: "7", hiddenFields: ["sp"] });
+    assert.deepEqual(sheetPatch(pawn, changed, false).patch, { experience: null, faction: "East" });
+    assert.deepEqual(sheetPatch(pawn, changed, true).patch.hiddenFields, ["sp"]);
+    for (const invalid of [{ name: " " }, { level: "1.5" }, { spMax: "2147483648" }]) {
+        assert.throws(() => sheetPatch(pawn, changeSheet(cleanSheet, sheetValues(pawn), invalid), true));
+    }
 });

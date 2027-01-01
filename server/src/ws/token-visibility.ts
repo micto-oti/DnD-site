@@ -1,12 +1,19 @@
-import type { Token } from "@gm-table/shared";
+import { portraitUrl, type Token } from "@gm-table/shared";
 
 import type { SocketServer } from "./index.js";
 
 // A room's GM and a pawn's owner retain full control and read access.
 export function visibleToken(token: Token, userId: string, isGm: boolean): Token {
-    if (isGm || token.ownerId === userId || !token.hiddenFields?.length) return token;
+    if (isGm || token.ownerId === userId || (!token.hiddenFields?.length && !token.portrait)) return token;
     const { hiddenFields, ...visible } = token;
-    for (const field of hiddenFields) {
+    // Only send the images currently displayed in the dossier and on the map.
+    if (token.portrait) {
+        visible.imageUrl = portraitUrl(token);
+        const { useForPawn, pawnImageUrl } = token.portrait;
+        visible.portrait = { useForPawn, active: 0, variants: [] };
+        if (!useForPawn && pawnImageUrl) visible.portrait.pawnImageUrl = pawnImageUrl;
+    }
+    for (const field of hiddenFields ?? []) {
         if (field === "hp") visible.hpCurrent = visible.hpMax = null;
         else if (field === "sp") visible.spCurrent = visible.spMax = null;
         else visible[field] = null;
@@ -27,7 +34,7 @@ function* viewers(io: SocketServer, roomId: string) {
 }
 
 export function emitToken(io: SocketServer, token: Token, event: "token:updated" | "token:created" = "token:updated") {
-    if (!token.hiddenFields?.length) {
+    if (!token.hiddenFields?.length && !token.portrait) {
         io.to("room:" + token.roomId).emit(event, { token });
         return;
     }

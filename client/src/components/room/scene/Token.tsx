@@ -1,17 +1,17 @@
-import { visibleOnTable } from "../player/interaction.js";
-import type { PlayerInteraction } from "../player/usePlayerInteraction.js";
-import { useRoomStore } from "@/store/room.store.js";
-import { useTokenStatusUi } from "@/store/token-status-ui.store.js";
 import { useEffect, useState } from "react";
 import { Circle, Group, Image as KonvaImage, Text } from "react-konva";
 
-import { BASE_TOKEN_SIZE_PX, DEFAULT_SCENE_WIDTH, DEFAULT_SCENE_HEIGHT } from "@gm-table/shared";
-import type { Token as TokenType } from "@gm-table/shared";
-import { useUiStore } from "@/store/ui.store.js";
+import { pawnPortraitUrl, BASE_TOKEN_SIZE_PX, DEFAULT_SCENE_WIDTH, DEFAULT_SCENE_HEIGHT, type Token as TokenType } from "@gm-table/shared";
 
+import { visibleOnTable } from "../player/interaction.js";
+import type { PlayerInteraction } from "../player/usePlayerInteraction.js";
 
 import HpBar from "./HpBar.js";
 import SpBar from "./SpBar.js";
+
+import { useRoomStore } from "@/store/room.store.js";
+import { useTokenStatusUi } from "@/store/token-status-ui.store.js";
+import { useUiStore } from "@/store/ui.store.js";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -47,10 +47,11 @@ function Token({
 {
     const [avatarImage, setAvatarImage] = useState<HTMLImageElement | null>(null);
 
+    const avatar = pawnPortraitUrl(token);
     // Загружаем аватар
     useEffect(() =>
     {
-        if (!token.imageUrl)
+        if (!avatar)
         {
             setAvatarImage(null);
 
@@ -65,9 +66,11 @@ function Token({
         img.onerror = () => setAvatarImage(null);
 
         setAvatarImage(null);
-        img.src = `${API_URL}${token.imageUrl}`;
+        img.src = `${API_URL}${avatar}`;
         return () => { img.onload = null; img.onerror = null; };
-    }, [token.imageUrl]);
+    }, [avatar]);
+
+    const cropSize = avatarImage ? Math.min(avatarImage.naturalWidth, avatarImage.naturalHeight) : 0;
 
     // Размеры в пикселях
     const radius = (BASE_TOKEN_SIZE_PX * token.size * scale) / 2;
@@ -206,6 +209,11 @@ function Token({
                     >
                         <KonvaImage
                             image={avatarImage}
+                            crop={{
+                                x: (avatarImage.naturalWidth - cropSize) / 2,
+                                y: (avatarImage.naturalHeight - cropSize) / 2,
+                                width: cropSize, height: cropSize,
+                            }}
                             x={-innerRadius}
                             y={-innerRadius}
                             width={innerRadius * 2}

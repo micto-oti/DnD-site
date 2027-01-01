@@ -177,6 +177,7 @@ model Token {
     assetId  String? @map("asset_id") @db.Uuid
     name     String
     imageUrl String? @map("image_url")
+    portrait Json?
     x        Float   @default(50)
     y        Float   @default(50)
     size     Float   @default(1.0)
@@ -216,6 +217,8 @@ model Token {
 Поля:
 
 Поле	Тип	Описание
+imageUrl	String?	Портрет в обычном состоянии. Копируется в библиотеку
+portrait	Json?	Настройки портрета в комнате. При NULL используется imageUrl и на карте, и в досье. В JSON может храниться отдельное изображение пешки pawnImageUrl
 assetId	UUID?	Ссылка на ассет. При удалении ассета — токен удаляется (Cascade)
 x, y	Float	Позиция в процентах (0–100) от сцены
 size	Float	Множитель от BASE_TOKEN_SIZE_PX (64px)

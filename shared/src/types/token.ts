@@ -1,6 +1,26 @@
 export const DOSSIER_FIELDS = ["faction", "factionRole", "hp", "sp", "level", "experience"] as const;
 export type DossierField = typeof DOSSIER_FIELDS[number];
 
+export const MAX_PORTRAIT_VARIANTS = 32;
+
+// State zero always uses the existing imageUrl, including on legacy tokens.
+export interface PortraitSettings {
+    active: number;
+    useForPawn: boolean;
+    pawnImageUrl?: string;
+    variants: { name: string; imageUrl: string }[];
+}
+
+export function portraitUrl(token: Pick<Token, "imageUrl" | "portrait">): string | null {
+    const portrait = token.portrait;
+    return portrait?.variants[portrait.active - 1]?.imageUrl ?? token.imageUrl;
+}
+
+// An unlinked legacy pawn with no separate upload keeps its solid colour.
+export function pawnPortraitUrl(token: Pick<Token, "imageUrl" | "portrait">): string | null {
+    return token.portrait?.useForPawn === false ? token.portrait.pawnImageUrl ?? null : portraitUrl(token);
+}
+
 /**
  * Статус, наложенный на токен.
  * Хранится как массив в поле `statuses` токена.
@@ -21,6 +41,7 @@ export interface TokenStatus
  */
 export interface Token
 {
+    portrait?: PortraitSettings;
     id: string;
     roomId: string;
     assetId: string | null;
@@ -77,6 +98,7 @@ export interface CreateTokenInput
  */
 export interface UpdateTokenInput
 {
+    portrait?: PortraitSettings;
     hiddenFields?: DossierField[];
     faction?: string | null;
     factionRole?: string | null;
